@@ -2,6 +2,8 @@
 // - The site's own paths go to the website on Cloud Run
 // - /share/website/<branch>/ and /share/kaly2/<branch>/ go to that branch's preview,
 //   for browsers holding a share cookie (set by opening a ?key= link)
+// - Chat apps that show a link's title and picture keep no cookies: with the right key they
+//   get the page itself, if its server allows it (it answers with x-link-preview: 1)
 // - Everything else redirects to the other server
 // Settings are Worker secrets, so nothing about the hosting lives in this repo:
 // SITE_KEY, SHARE_CODE, PROD_ORIGIN, PREVIEW_ORIGIN (contains {tag}), OTHER_ORIGIN
@@ -42,20 +44,29 @@ async function sharePreview(request, env, url, kind, name, rest) {
   const base = `/share/${kind}/${name}/`;
   const itemKey = await hmac(env.SHARE_CODE, `${kind}/${name}`);
   const itemCookie = `share-${kind}-${name}`;
+  const origin = env.PREVIEW_ORIGIN.replace("{tag}", TAG_PREFIX[kind] + name);
 
   // Opening a ?key= link sets the cookie, then goes to the same page without the key
   const key = url.searchParams.get("key");
   if (key !== null) {
     let setCookie;
     if (await same(key, env.SHARE_CODE)) setCookie = ownerCookie(env);
-    else if (await same(key, itemKey)) setCookie = cookie(itemCookie, itemKey, base);
-    else return notFound();
+    else if (await same(key, itemKey)) {
+      setCookie = cookie(itemCookie, itemKey, base);
+      const page = await linkPreview(request, env, url, origin, base, rest, setCookie);
+      if (page) return page;
+    } else return notFound();
     url.searchParams.delete("key");
     return redirect((rest ? url.pathname : base) + url.search, setCookie);
   }
 
+  // A link preview's picture: the pass in its address opens that one file
+  const pass = url.searchParams.get("picture");
+  const picture = pass !== null && (await same(pass, await picturePass(env, url.pathname)));
+  url.searchParams.delete("picture");
+
   const owner = await isOwner(request, env);
-  if (!owner && !(await same(readCookie(request, itemCookie), itemKey))) return notFound();
+  if (!picture && !owner && !(await same(readCookie(request, itemCookie), itemKey))) return notFound();
 
   // ?link gives the owner a link that opens only this preview
   if (url.searchParams.has("link")) {
@@ -64,13 +75,36 @@ async function sharePreview(request, env, url, kind, name, rest) {
   }
   if (!rest) return redirect(base + url.search);
 
-  const origin = env.PREVIEW_ORIGIN.replace("{tag}", TAG_PREFIX[kind] + name);
   const response = await forward(request, env, origin + rest + url.search);
   if (response.status === 101) return response; // websocket upgrade
   const out = new Response(response.body, response);
   for (const [k, v] of Object.entries(PRIVATE)) out.headers.set(k, v);
   if (owner) out.headers.append("set-cookie", ownerCookie(env));
   return out;
+}
+
+// What a chat app gets for a ?key= link: the page, its picture's address made to work without a
+// cookie. Nothing for browsers (they send sec-fetch-mode) or if the page's server doesn't allow it
+async function linkPreview(request, env, url, origin, base, rest, setCookie) {
+  if (request.headers.has("sec-fetch-mode") || !/^(GET|HEAD)$/.test(request.method) || (rest && rest !== "/")) return null;
+  const response = await forward(request, env, origin + "/");
+  if (!response.ok || response.headers.get("x-link-preview") !== "1") return null;
+  let html = await response.text();
+  const address = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
+  const picture = address && new URL(address, url.origin + base);
+  if (picture && picture.origin === url.origin && picture.pathname.startsWith(base)) {
+    picture.search = `?picture=${await picturePass(env, picture.pathname)}`;
+    html = html.replace(`content="${address}"`, () => `content="${picture}"`);
+  }
+  const out = new Response(html, response);
+  for (const h of ["content-encoding", "content-length", "etag"]) out.headers.delete(h); // no longer true
+  for (const [k, v] of Object.entries(PRIVATE)) out.headers.set(k, v);
+  out.headers.append("set-cookie", setCookie); // for an old browser, which then stays in
+  return out;
+}
+
+function picturePass(env, path) {
+  return hmac(env.SHARE_CODE, `picture ${path}`);
 }
 
 // Pass the request on with the site key, without our share cookies
