@@ -209,7 +209,7 @@ export class RobotsApp extends React.Component<Props, State> {
             <h5>Hypothetical sensor distance & angle variances:</h5>
             <p>
               {
-                "FastSLAM guesses the accuracy of its sensors. The real standard deviations for a measurement from this robot's sensor are 0.001 distance units and 0.001 radians (1/10th the odometry standard deviations). Tuning the guesses may produce better results."
+                "FastSLAM guesses the accuracy of its sensors. The real standard deviations for a measurement from this robot's sensor are 0.01 distance units (same as the odometry) and 0.001 radians (1/10th the odometry standard deviation). Tuning the guesses may produce better results."
               }
             </p>
           </Modal.Body>
