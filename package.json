@@ -1,0 +1,12 @@
+{
+  "name": "joelathiessen-ca-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --project=!built",
+    "test:built": "vitest run --project=built"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
+  }
+}
