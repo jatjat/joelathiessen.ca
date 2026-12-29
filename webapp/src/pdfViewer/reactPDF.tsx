@@ -91,6 +91,8 @@ export class Page extends React.Component<PageProps, PageState> {
     );
   }
   componentDidUpdate(nextProps, nextState, nextContext) {
+    // React 16 doesn't pass a context here, so this never runs
+    /* istanbul ignore if -- @preserve */
     if (nextContext) {
       this.update(nextContext.pdf);
     }

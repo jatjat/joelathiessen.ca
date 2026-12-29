@@ -165,6 +165,7 @@ jobs:
           docker run -d --name website-no-kaly2 --network host -e PORT=3102 \
             -e WS_ADDR=ws://127.0.0.1:9/api/ws/robot website:local
           npm ci --ignore-scripts
+          npm run install:site
           npm test
           BUILT_FILES="$(docker exec website-no-kaly2 ls dist)" npm run test:built
 

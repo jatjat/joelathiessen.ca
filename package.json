@@ -3,10 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run --project=!built",
+    "install:site": "yarn --cwd webapp --production --frozen-lockfile --ignore-scripts --ignore-engines && yarn --cwd server --production --frozen-lockfile --ignore-scripts --ignore-engines",
+    "test": "vitest run --project=!built --coverage",
     "test:built": "vitest run --project=built"
   },
   "devDependencies": {
-    "vitest": "5.1.2"
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@testing-library/react": "12.1.5",
+    "@vitest/browser-playwright": "5.1.2",
+    "@vitest/coverage-istanbul": "5.1.2",
+    "playwright": "1.66.1",
+    "vitest": "5.1.2",
+    "yarn": "1.22.22"
   }
 }
