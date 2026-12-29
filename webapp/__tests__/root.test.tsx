@@ -1,4 +1,4 @@
-import pdfjs from "pdfjs-dist/webpack";
+import pdfjs from "../src/pdfViewer/pdfjs";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import IO from "socket.io-client";

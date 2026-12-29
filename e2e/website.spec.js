@@ -1,6 +1,7 @@
 // Uses the website like a visitor does, in Chrome.
-//   npm ci && npm test                        the site on localhost:3000
+//   npm ci && npm test                        starts the site and kaly2 here first
 //   SITE_URL=https://joelathiessen.ca/ npm test
+import { existsSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
 let errors;
@@ -145,6 +146,9 @@ test("the help opens and closes", async ({ page }) => {
 });
 
 test("the resume and about pages show their contents", async ({ page }) => {
+  const resume = new URL("../server/public/res.pdf", import.meta.url);
+  test.skip(!process.env.SITE_URL && !existsSync(resume), "the resume isn't in git");
+
   await page.goto("./");
   await topBar(page, "Resume").click();
   await expect(page.locator(".well canvas").first()).toBeVisible();

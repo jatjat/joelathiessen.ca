@@ -8,7 +8,7 @@ const env = { PROD_ORIGIN: `http://${SITE}`, OTHER_ORIGIN: "http://other.invalid
 // CI passes in the names of the built files. Only browsers from before 2014 use .eot and .svg fonts
 const files = (process.env.BUILT_FILES || "")
   .split(/\s+/)
-  .filter((file) => /\.(js|ico|ttf|woff2?)$/.test(file) && file !== "server.bundle.js");
+  .filter((file) => /\.(js|css|ico|ttf|woff2?)$/.test(file) && file !== "server.bundle.js");
 
 beforeAll(async () => {
   await vi.waitFor(async () => expect((await fetch(`http://${SITE}/`)).ok).toBe(true), { timeout: 30000, interval: 500 });

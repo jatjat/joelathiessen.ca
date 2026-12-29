@@ -7,21 +7,23 @@ The website is implemented as a responsive single-page-app using Typescript, Rea
 Todo: obtain better separation of concerns using Redux.
 
 To build the production docker image, execute `docker build . -t joelathiessen.ca`
-To run the local development version of this website, execute the following commands in separate termanal windows and then open `localhost:8080` in a browser:
+
+To run the website locally you need the Node version in `.nvmrc`, and kaly2 in the folder next to this one (or set `KALY2_DIR` to where it is), because the robot demo starts it with Bazel. Install the packages once:
 
 ```
-cd webapp
-yarn install
-yarn watch
+npm ci
+npm run install:site
 ```
 
-```
-cd server
-yarn install
-yarn watch
-```
+Then start everything, and open `localhost:8080` in a browser. Changes to the page and the server show up by themselves:
 
 ```
-cd server
-yarn start
+npm start
+```
+
+To run the unit tests, or to use the whole website in Chrome like CI does:
+
+```
+npm test
+npm run test:site
 ```
