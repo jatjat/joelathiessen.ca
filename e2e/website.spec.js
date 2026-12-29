@@ -1,0 +1,155 @@
+// Uses the website like a visitor does, in Chrome.
+//   npm ci && npm test                        the site on localhost:3000
+//   SITE_URL=https://joelathiessen.ca/ npm test
+import { expect, test } from "@playwright/test";
+
+let errors;
+
+test.beforeEach(({ page }) => {
+  errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+});
+
+test.afterEach(() => {
+  expect(errors, "errors on the page").toEqual([]);
+});
+
+// The map is a canvas, so look at its pixels: how many each path has, and where the true path is
+function paths(page) {
+  return page.evaluate(() => {
+    const canvas = document.querySelector(".map canvas");
+    const seen = { fastSLAM: 0, odometry: 0, truth: 0, left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    if (!canvas || !canvas.width) return seen;
+    const at = canvas.getBoundingClientRect();
+    const scale = canvas.width / at.width;
+    const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b, a] = data.subarray(i, i + 4);
+      if (a < 60) continue;
+      if (b > r + 60 && b > g + 60) seen.fastSLAM++;
+      else if (r > g + 60 && r > b + 60) seen.odometry++;
+      else if (g > r + 60 && g > b + 60) {
+        seen.truth++;
+        const x = at.left + ((i / 4) % canvas.width) / scale;
+        const y = at.top + Math.floor(i / 4 / canvas.width) / scale;
+        seen.left = Math.min(seen.left, x);
+        seen.right = Math.max(seen.right, x);
+        seen.top = Math.min(seen.top, y);
+        seen.bottom = Math.max(seen.bottom, y);
+      }
+    }
+    return seen;
+  });
+}
+
+const drawn = async (page) => {
+  const { fastSLAM, odometry, truth } = await paths(page);
+  return fastSLAM + odometry + truth;
+};
+
+async function robotDrives(page, what) {
+  const before = await drawn(page);
+  await expect.poll(() => drawn(page), { message: what }).toBeGreaterThan(before + 50);
+}
+
+const topBar = (page, name) => page.locator(".navbar").getByText(name, { exact: true });
+
+async function openDemo(page) {
+  await page.goto("./#/robots");
+  await robotDrives(page, "the robot drives when the page opens");
+}
+
+test("the front page leads to the demo, with its icons", async ({ page }) => {
+  await page.goto("./");
+  await topBar(page, "FastSLAM Demo").click();
+
+  await expect(page.locator(".map")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reset Simulation" })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => [...document.fonts].some((f) => /Glyphicons/.test(f.family) && f.status === "loaded")), {
+      message: "the buttons' icons load"
+    })
+    .toBe(true);
+});
+
+test("the map shows all three paths, and the robot stays in view", async ({ page }) => {
+  await openDemo(page);
+  await expect.poll(async () => (await paths(page)).fastSLAM, { message: "FastSLAM's path" }).toBeGreaterThan(0);
+  await expect.poll(async () => (await paths(page)).odometry, { message: "the odometry's path" }).toBeGreaterThan(0);
+  await expect.poll(async () => (await paths(page)).truth, { message: "the true path" }).toBeGreaterThan(0);
+
+  // Long enough to drive a good part of its circle
+  await page.waitForTimeout(20000);
+  const map = await page.locator(".map").boundingBox();
+  const { left, right, top, bottom } = await paths(page);
+  expect(left).toBeGreaterThan(map.x);
+  expect(right).toBeLessThan(map.x + map.width);
+  expect(top).toBeGreaterThan(map.y);
+  expect(bottom).toBeLessThan(map.y + map.height);
+});
+
+test("Pause stops the robot, and Start carries on", async ({ page }) => {
+  await openDemo(page);
+
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
+  await page.waitForTimeout(1000);
+  const paused = await drawn(page);
+  await page.waitForTimeout(3000);
+  expect(await drawn(page), "nothing more is drawn while paused").toBe(paused);
+
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  await robotDrives(page, "the robot drives again");
+});
+
+test("Reset clears the map and starts a new robot", async ({ page }) => {
+  await openDemo(page);
+  await page.waitForTimeout(8000);
+  const before = await drawn(page);
+
+  await page.getByRole("button", { name: "Reset Simulation" }).click();
+  await expect.poll(() => drawn(page), { message: "the old paths are gone", intervals: [100] }).toBeLessThan(before / 2);
+  await robotDrives(page, "the new robot drives");
+});
+
+test("the settings are checked, sent to kaly2, and the robot keeps driving", async ({ page }) => {
+  const sent = [];
+  page.on("websocket", (socket) => socket.on("framesent", ({ payload }) => sent.push(String(payload))));
+  await openDemo(page);
+  const particles = page.getByLabel("Number of Particles");
+
+  await particles.fill("200");
+  await expect(page.getByText("An integer between 1 and 100 is required")).toBeVisible();
+  await particles.fill("lots");
+  await expect(page.getByText("A valid integer is required")).toBeVisible();
+  await page.getByRole("button", { name: "Apply" }).click();
+  expect(sent.filter((s) => s.includes("slamSettings")), "wrong settings aren't sent").toEqual([]);
+
+  await particles.fill("30");
+  await page.getByLabel("Hypothetical sensor distance variance").fill("0.4");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect.poll(() => sent.filter((s) => s.includes("slamSettings")).length).toBe(1);
+  const settings = sent.find((s) => s.includes("slamSettings"));
+  expect(settings).toContain('"numParticles":30');
+  expect(settings).toContain('"sensorDistVar":0.4');
+  await robotDrives(page, "the robot drives with the new settings");
+});
+
+test("the help opens and closes", async ({ page }) => {
+  await page.goto("./#/robots");
+  await page.getByRole("button", { name: "What do these settings do?" }).click();
+  await expect(page.getByRole("heading", { name: "What is FastSLAM?", exact: true })).toBeVisible();
+  await page.locator(".modal-footer button").click();
+  await expect(page.locator(".modal-dialog")).toBeHidden();
+});
+
+test("the resume and about pages show their contents", async ({ page }) => {
+  await page.goto("./");
+  await topBar(page, "Resume").click();
+  await expect(page.locator(".well canvas").first()).toBeVisible();
+
+  await topBar(page, "About").click();
+  await expect(page.getByText("About this website")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.querySelector("img[src*=JoelThiessen]").naturalWidth)).toBeGreaterThan(0);
+});
