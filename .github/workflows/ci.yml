@@ -77,6 +77,11 @@ jobs:
           path: kaly2
           persist-credentials: false
 
+      - name: Warn if the repos' copies of this file differ
+        run: |
+          cmp website/.github/workflows/ci.yml kaly2/.github/workflows/ci.yml ||
+            echo "::warning::ci.yml is meant to be the same in both repos, but it isn't"
+
       - id: auth
         uses: google-github-actions/auth@v3
         with:
@@ -146,14 +151,16 @@ jobs:
           cache-from: type=gha,scope=website
           cache-to: ${{ steps.refs.outputs.this == 'website' && 'type=gha,mode=max,scope=website' || '' }}
 
-      # The website's own CI also checks it keeps running when kaly2 can't be reached
-      - name: Test the website with kaly2 unreachable
+      # The website's own CI also checks that the Cloudflare Worker lets all its files through, and
+      # that it keeps running when kaly2 can't be reached
+      - name: Test the website by itself
         if: steps.refs.outputs.this == 'website'
         run: |
           docker run -d --name website-no-kaly2 --network host -e PORT=3102 \
             -e WS_ADDR=ws://127.0.0.1:9/api/ws/robot website:local
-          docker run --rm --network host -v "$PWD/website/ci:/ci:ro" node:22.20.0-alpine \
-            node /ci/website-server-test.mjs
+          docker run --rm --network host -v "$PWD/website:/website:ro" \
+            -e BUILT_FILES="$(docker exec website-no-kaly2 ls dist)" node:22.20.0-alpine \
+            node /website/ci/website-server-test.mjs
 
       # Saved again only when kaly2's dependencies or Bazel settings change
       - name: Restore Bazel's tools
@@ -163,7 +170,7 @@ jobs:
           path: |
             ~/.cache/bazelisk
             ~/.cache/bazel-tools
-          key: bazel-tools-${{ hashFiles('kaly2/.bazelrc', 'kaly2/.bazelversion', 'kaly2/MODULE.bazel', 'kaly2/MODULE.bazel.lock', 'kaly2/maven_install.json') }}
+          key: bazel-tools-${{ hashFiles('kaly2/.bazelrc', 'kaly2/.bazelversion', 'kaly2/MODULE.bazel', 'kaly2/MODULE.bazel.lock', 'kaly2/*maven_install.json') }}
 
       # The last run's outputs, so only changed code recompiles
       - name: Restore Bazel's build outputs
@@ -182,7 +189,8 @@ jobs:
         run: |
           touch "$RUNNER_TEMP/bazel-start"
           # Its unit tests run in its own CI
-          if [ "$THIS" = kaly2 ]; then bazel test --config=ci //...; fi
+          # The Android app uses the SDK that comes with GitHub's machines
+          if [ "$THIS" = kaly2 ]; then bazel test --config=ci //... //app:kaly2; fi
           bazel run --config=ci //core:image_load
           # Bazel marks the outputs it used; keep only those, so the saved cache doesn't keep growing
           find ~/.cache/bazel-outputs -type f ! -newer "$RUNNER_TEMP/bazel-start" -delete
@@ -267,11 +275,13 @@ jobs:
           host() { echo "https://$1---$2-$PROJECT_NUMBER.us-central1.run.app"; }
           # kaly2's simulation needs 4 CPUs to stay above 30 steps a second from a cold start,
           # and Cloud Run needs 2 GiB of memory with 4 CPUs
+          size=(--cpu 4 --memory 2Gi --max 10 --execution-environment gen2
+            --add-volume name=db,type=ephemeral-disk,size=10Gi --add-volume-mount volume=db,mount-path=/root)
           # Like the test above, a same-named branch of the other repo is paired with this one
           if [ "$GITHUB_REPOSITORY" = jatjat/kaly2 ]; then
             # This kaly2 branch, with a copy of the live website (or its same-named branch)
             tag="k-$SLUG"; kind=kaly2
-            cr deploy kaly2-preview --image "$reg/kaly2:$GITHUB_SHA" --tag "$tag" --no-traffic --cpu 4 --memory 2Gi
+            cr deploy kaly2-preview --image "$reg/kaly2:$GITHUB_SHA" --tag "$tag" --no-traffic "${size[@]}"
             kaly2_url=$(host "$tag" kaly2-preview)
             website_image="$reg/website:$OTHER_TAG"
           else
@@ -280,7 +290,7 @@ jobs:
             if [ "$OTHER_TAG" = master ]; then
               kaly2_url="https://kaly2-$PROJECT_NUMBER.us-central1.run.app"
             else
-              cr deploy kaly2-preview --image "$reg/kaly2:$OTHER_TAG" --tag "$tag" --no-traffic --cpu 4 --memory 2Gi
+              cr deploy kaly2-preview --image "$reg/kaly2:$OTHER_TAG" --tag "$tag" --no-traffic "${size[@]}"
               kaly2_url=$(host "$tag" kaly2-preview)
             fi
             website_image="$reg/website:$GITHUB_SHA"
@@ -330,7 +340,12 @@ jobs:
           svc=$([ "$GITHUB_REPOSITORY" = jatjat/kaly2 ] && echo kaly2 || echo website)
           # kaly2's simulation needs 4 CPUs to stay above 30 steps a second from a cold start,
           # and Cloud Run needs 2 GiB of memory with 4 CPUs
-          if [ "$svc" = kaly2 ]; then size=(--cpu 4 --memory 2Gi); else size=(--cpu 1); fi
+          if [ "$svc" = kaly2 ]; then
+            size=(--cpu 4 --memory 2Gi --max 10 --execution-environment gen2
+              --add-volume name=db,type=ephemeral-disk,size=10Gi --add-volume-mount volume=db,mount-path=/root)
+          else
+            size=(--cpu 1)
+          fi
           cr() { gcloud run "$@" --project "$PROJECT" --region us-central1 --quiet; }
           before=$(cr services describe "$svc" --format='value(status.traffic[0].revisionName)')
           cr deploy "$svc" --image "us-central1-docker.pkg.dev/$PROJECT/site/$svc:$GITHUB_SHA" "${size[@]}"
