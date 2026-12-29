@@ -2,7 +2,7 @@
 // Originally from http://codepen.io/akfish/pen/LNWXrMs
 
 import React from "react";
-import PDFJS from "pdfjs-dist/webpack";
+import PDFJS from "./pdfjs";
 import PropTypes from "prop-types";
 import "../../css/pdfViewer.css";
 

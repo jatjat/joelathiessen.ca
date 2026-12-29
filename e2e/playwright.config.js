@@ -7,6 +7,11 @@ export default defineConfig({
   // One robot at a time, so the simulation keeps its speed
   workers: 1,
   reporter: "list",
+  // Without an address, start the whole site here, see the top folder's package.json
+  webServer: process.env.SITE_URL ? undefined : [
+    { name: "kaly2", command: "npm run kaly2", cwd: "..", port: 9000, reuseExistingServer: true, timeout: 300000 },
+    { name: "website", command: "npm run site", cwd: "..", port: 3000, timeout: 60000 }
+  ],
   use: {
     // Ends with a slash, so it can include a path prefix like a preview's
     baseURL: process.env.SITE_URL || "http://localhost:3000/",

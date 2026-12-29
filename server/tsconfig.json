@@ -13,6 +13,7 @@
     "allowJs": false,
     "noImplicitReturns": true,
     "moduleResolution": "node",
+    "skipLibCheck": true,
     "baseUrl": "src"
   },
   "filesGlob": [
@@ -22,6 +23,6 @@
   ],
   "exclude": ["build", "dist", "node_modules", "__tests__"],
   "types": ["node", "webpack", "react", "react-dom", "reactstrap"],
-  "include": ["**/*.ts"],
+  "include": ["src"],
   "compileOnSave": false
 }

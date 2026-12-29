@@ -1,9 +1,13 @@
 {
-  "name": "joelathiessen-ca-tests",
+  "name": "joelathiessen-ca",
   "private": true,
   "type": "module",
   "scripts": {
-    "install:site": "yarn --cwd webapp --production --frozen-lockfile --ignore-scripts --ignore-engines && yarn --cwd server --production --frozen-lockfile --ignore-scripts --ignore-engines",
+    "start": "yarn --cwd server build && concurrently --kill-others --names kaly2,build,server,page 'npm run kaly2' 'yarn --cwd server watch' 'node --watch server/dist/server.bundle.js' 'yarn --cwd webapp watch'",
+    "test:site": "npm ci --prefix e2e --ignore-scripts && npm test --prefix e2e",
+    "kaly2": "cd \"${KALY2_DIR:-../kaly2}\" && bazel run //core:server -- --jvm_flag=-Duser.home=\"$npm_config_local_prefix/.kaly2\"",
+    "site": "yarn --cwd webapp build --outDir ../server/dist --emptyOutDir && yarn --cwd server build && node server/dist/server.bundle.js",
+    "install:site": "yarn --cwd webapp --frozen-lockfile && yarn --cwd server --frozen-lockfile",
     "test": "vitest run --project=!built --coverage",
     "test:built": "vitest run --project=built"
   },
@@ -12,6 +16,7 @@
     "@testing-library/react": "12.1.5",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-istanbul": "5.1.2",
+    "concurrently": "10.1.0",
     "playwright": "1.66.1",
     "vitest": "5.1.2",
     "yarn": "1.22.22"
