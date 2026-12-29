@@ -6,7 +6,7 @@ const common = require("./webpack.common.js");
 module.exports = merge(common, {
   output: {
     path: path.join(__dirname, "./dist/"),
-    filename: "[name].bundle.js",
+    filename: "[name]-[chunkhash].bundle.js",
     globalObject: "this"
   },
   watch: false

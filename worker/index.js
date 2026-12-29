@@ -8,7 +8,7 @@
 // Settings are Worker secrets, so nothing about the hosting lives in this repo:
 // SITE_KEY, SHARE_CODE, PROD_ORIGIN, PREVIEW_ORIGIN (contains {tag}), OTHER_ORIGIN
 
-const SITE_PATH = /^\/(|favicon\.ico|[\w-]+\.bundle\.js|[\w-]+\.worker\.js|(css|img|public|socket\.io)\/.*)$/;
+const SITE_PATH = /^\/(|favicon\.ico|[\w-]+\.(bundle\.js|worker\.js|woff2?|ttf)|(css|img|public|socket\.io)\/.*)$/;
 const SHARE_PATH = /^\/share\/(website|kaly2)\/([a-z0-9-]{1,28})(\/.*)?$/;
 const TAG_PREFIX = { website: "w-", kaly2: "k-" };
 const OWNER_COOKIE = "share-owner";
