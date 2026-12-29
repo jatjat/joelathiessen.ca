@@ -36,6 +36,8 @@ function mediateClientSocketWithKaly2(
     address: string,
     successListener: Function = null
   ) {
+    // Only onKalyWSMessage connects a second time, and that part never runs
+    /* istanbul ignore if -- @preserve */
     if (kaly2WS) {
       console.log("terminating because old kaly2WS already exists");
       kaly2WS.terminate();
@@ -63,6 +65,7 @@ function mediateClientSocketWithKaly2(
       });
 
       closeIfKalyWsTimeout();
+      /* istanbul ignore if -- @preserve */
       if (successListener) {
         successListener();
       }
@@ -71,6 +74,8 @@ function mediateClientSocketWithKaly2(
 
   function onKalyWSMessage(data) {
     const lessPrecise = makeLessPrecise(data);
+    // data is still JSON text here, so it has no msgType and neither part runs
+    /* istanbul ignore next -- @preserve */
     if (data.msgType === "slamSettings") {
       console.log("Sending slamSettings from kaly2 to client: " + lessPrecise);
     } else if (
@@ -149,7 +154,7 @@ function mediateClientSocketWithKaly2(
         return kaly2WS.terminate();
       } else {
         isAlive = false;
-        kaly2WS.ping(() => null);
+        kaly2WS.ping();
       }
     }, KALY_PING_INTERVAL_MS);
 

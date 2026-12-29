@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node dist/server.bundle.js",
     "build": "webpack --mode production --config webpack.server.js",
+    "test": "../node_modules/.bin/vitest run",
     "watch": "webpack -w --mode development --config webpack.server.js"
   },
   "author": "Joel Thiessen",
