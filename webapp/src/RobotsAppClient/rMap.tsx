@@ -59,7 +59,7 @@ export class RMap extends React.Component<Props, State> {
     // (x up the map, y across it)
     // const startBounds = [[90, 150], [230, 470]];
     // const startBounds = [[50, 55], [360, 320]];
-    const startBounds = [[58, 68], [298, 308]];
+    const startBounds = [[58, 129], [298, 369]];
 
     this.oldOdoX = null;
     this.oldOdoY = null;
