@@ -10,7 +10,7 @@ export default defineConfig({
   reporter: "list",
   webServer: process.env.SITE_URL
     ? undefined
-    : { command: "npm run site", cwd: "..", port: Number(PORT), env: { PORT, WS_ADDR: "ws://127.0.0.1:9" } },
+    : { command: "npm run site", cwd: "..", port: Number(PORT), env: { PORT, KALY2_ADDR: "http://127.0.0.1:9" } },
   use: {
     baseURL: process.env.SITE_URL || `http://localhost:${PORT}/`,
     // The Chrome that's already installed

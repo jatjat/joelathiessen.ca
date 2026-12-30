@@ -12,3 +12,4 @@ e2e/looks/
 coverage/
 .kaly2/
 .cloudflare/
+.wrangler/

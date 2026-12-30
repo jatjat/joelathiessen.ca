@@ -8,12 +8,18 @@
     "test:looks": "npm ci --prefix e2e --ignore-scripts && npm run looks --prefix e2e --",
     "kaly2": "cd \"${KALY2_DIR:-../kaly2}\" && bazel run //core:server -- --jvm_flag=-Duser.home=\"$npm_config_local_prefix/.kaly2\"",
     "site": "pnpm --dir webapp build --outDir ../server/dist --emptyOutDir && pnpm --dir server build && node server/dist/server.bundle.js",
+    "generate": "buf generate",
     "install:site": "pnpm --dir webapp install --frozen-lockfile && pnpm --dir server install --frozen-lockfile",
     "test": "vitest run --project=!built --coverage",
     "test:built": "vitest run --project=built"
   },
   "devDependencies": {
+    "@bufbuild/buf": "1.76.0",
+    "@bufbuild/protobuf": "2.17.0",
+    "@bufbuild/protoc-gen-es": "2.17.0",
     "@cloudflare/vitest-plugin": "1.13.2",
+    "@connectrpc/connect": "2.4.2",
+    "@connectrpc/connect-node": "2.4.2",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@vitest/browser-playwright": "5.1.2",

@@ -15,7 +15,7 @@ RUN tar -xzf /tmp/pnpm.tgz -C /usr/local/bin --strip-components=1 package/pnpm
 # Create small node_modules for Node server
 FROM pnpm as server-prod-deps
 WORKDIR /app/server
-COPY server/package.json server/pnpm-lock.yaml server/pnpm-workspace.yaml ./
+COPY server/package.json server/pnpm-lock.yaml ./
 RUN pnpm install --prod --frozen-lockfile
 
 # Create Node server bundle
