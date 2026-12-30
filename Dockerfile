@@ -1,39 +1,43 @@
 FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 as base
 
-# Node's images stopped including Yarn
-FROM base as yarn
-ADD --checksum=sha256:c17d3797fb9a9115bf375e31bfd30058cac6bc9c3b8807a3d8cb2094794b51ca \
-  https://registry.npmjs.org/yarn/-/yarn-1.22.22.tgz /tmp/yarn.tgz
-RUN npm install --global --offline /tmp/yarn.tgz
+# pnpm is a separate program for each kind of CPU. The same version as in package.json
+FROM base as pnpm-amd64
+ADD --checksum=sha256:d8fec2af95ae9f3a63b56e402341e490982666ce7692d221f2d51e7fc0b3a361 \
+  https://registry.npmjs.org/@pnpm/exe.linux-x64-musl/-/exe.linux-x64-musl-12.31.0.tgz /tmp/pnpm.tgz
+
+FROM base as pnpm-arm64
+ADD --checksum=sha256:27c2f0cb28eba81cacb4213dea67773ca521222405e76b355bdd779133f549e7 \
+  https://registry.npmjs.org/@pnpm/exe.linux-arm64-musl/-/exe.linux-arm64-musl-12.31.0.tgz /tmp/pnpm.tgz
+
+FROM pnpm-${TARGETARCH} as pnpm
+RUN tar -xzf /tmp/pnpm.tgz -C /usr/local/bin --strip-components=1 package/pnpm
 
 # Create small node_modules for Node server
-FROM yarn as server-prod-deps
+FROM pnpm as server-prod-deps
 WORKDIR /app/server
-COPY server/package.json .
-COPY server/yarn.lock .
-RUN yarn --production --frozen-lockfile
+COPY server/package.json server/pnpm-lock.yaml server/pnpm-workspace.yaml ./
+RUN pnpm install --prod --frozen-lockfile
 
 # Create Node server bundle
 FROM server-prod-deps as server
 WORKDIR /app/server
-RUN yarn --frozen-lockfile
+RUN pnpm install --frozen-lockfile
 COPY server/vite.config.mjs .
 COPY server/tsconfig.json .
 COPY server/src ./src
-RUN yarn build
+RUN pnpm build
 
 # Create React web app bundles
-FROM yarn as webapp
+FROM pnpm as webapp
 WORKDIR /app/webapp
-COPY webapp/package.json .
-COPY webapp/yarn.lock .
-RUN yarn --frozen-lockfile
+COPY webapp/package.json webapp/pnpm-lock.yaml webapp/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
 COPY webapp/vite.config.mjs .
 COPY webapp/tsconfig.json .
 COPY webapp/index.html .
 COPY webapp/css ./css
 COPY webapp/src ./src
-RUN yarn build
+RUN pnpm build
 
 # Combine node_modules and bundles
 FROM base as release
