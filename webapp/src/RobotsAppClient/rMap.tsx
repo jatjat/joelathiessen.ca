@@ -1,5 +1,4 @@
 import React from "react";
-import ReactDOM from "react-dom";
 import Leaflet from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -11,6 +10,7 @@ type Props = {
 type State = {};
 export class RMap extends React.Component<Props, State> {
   private map = null;
+  private container = React.createRef<HTMLDivElement>();
 
   private oldOdoX = null;
   private oldOdoY = null;
@@ -59,7 +59,10 @@ export class RMap extends React.Component<Props, State> {
     // (x up the map, y across it)
     // const startBounds = [[90, 150], [230, 470]];
     // const startBounds = [[50, 55], [360, 320]];
-    const startBounds = [[58, 129], [298, 369]];
+    const startBounds = [
+      [58, 129],
+      [298, 369]
+    ];
 
     this.oldOdoX = null;
     this.oldOdoY = null;
@@ -68,11 +71,15 @@ export class RMap extends React.Component<Props, State> {
     this.oldBestY = null;
     this.oldBestX = null;
     this.timesHandledMapData = 0;
-    this.map = Leaflet.map(ReactDOM.findDOMNode(this), {
+    this.map = Leaflet.map(this.container.current, {
       crs: Leaflet.CRS.Simple,
       preferCanvas: true,
       minZoom: 0
     });
+    // Newer versions of Leaflet add a flag to its name
+    this.map.attributionControl.setPrefix(
+      '<a href="https://leafletjs.com">Leaflet</a>'
+    );
     this.map.fitBounds(startBounds);
     this.bestPath = Leaflet.geoJSON(null, {
       style: {
@@ -151,7 +158,10 @@ export class RMap extends React.Component<Props, State> {
     if (this.oldOdoY && this.oldOdoX) {
       this.odoPathLayerGroup.addData({
         type: "LineString",
-        coordinates: [[this.oldOdoY, this.oldOdoX], [odoY, odoX]]
+        coordinates: [
+          [this.oldOdoY, this.oldOdoX],
+          [odoY, odoX]
+        ]
       });
     }
     this.oldOdoY = odoY;
@@ -162,7 +172,10 @@ export class RMap extends React.Component<Props, State> {
     if (this.oldTrueY && this.oldTrueX) {
       this.truePath.addData({
         type: "LineString",
-        coordinates: [[this.oldTrueY, this.oldTrueX], [trueY, trueX]]
+        coordinates: [
+          [this.oldTrueY, this.oldTrueX],
+          [trueY, trueX]
+        ]
       });
     }
     this.oldTrueY = trueY;
@@ -173,7 +186,10 @@ export class RMap extends React.Component<Props, State> {
     if (this.oldBestY && this.oldBestX) {
       this.bestPath.addData({
         type: "LineString",
-        coordinates: [[this.oldBestY, this.oldBestX], [bestY, bestX]]
+        coordinates: [
+          [this.oldBestY, this.oldBestX],
+          [bestY, bestX]
+        ]
       });
     }
     this.oldBestY = bestY;
@@ -181,6 +197,6 @@ export class RMap extends React.Component<Props, State> {
   }
 
   render() {
-    return <div className="map" />;
+    return <div className="map" ref={this.container} />;
   }
 }

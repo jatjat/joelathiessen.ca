@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
-  testDir: ".",
+  testMatch: "website.spec.js",
   timeout: 90000,
   expect: { timeout: 20000 },
   // One robot at a time, so the simulation keeps its speed

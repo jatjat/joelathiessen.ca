@@ -1,3 +1,4 @@
+import { Socket } from "socket.io";
 import WebSocket from "ws";
 
 import validatedClientMessage from "./validator";
@@ -9,7 +10,7 @@ const KALY2_SERVICE_WS_ADDR = kaly2ServiceName =>
 const KALY_PING_INTERVAL_MS = 15000;
 
 function mediateClientSocketWithKaly2(
-  clientSocket: SocketIO.Socket,
+  clientSocket: Socket,
   kaly2ServiceDNSName: string
 ) {
   var kaly2WS: WebSocket = null;
@@ -54,7 +55,7 @@ function mediateClientSocketWithKaly2(
       };
       clientSocket.emit("message", errorMsg);
     });
-    kaly2WS.on("message", (data: string) => onKalyWSMessage(data));
+    kaly2WS.on("message", data => onKalyWSMessage(data.toString()));
 
     kaly2WS.on("open", () => {
       console.log("Client connected");

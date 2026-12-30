@@ -1,11 +1,11 @@
 import React from "react";
-import { Panel } from "react-bootstrap";
-import { Link } from "react-router-dom";
+import { Card } from "react-bootstrap";
+import { Link } from "react-router";
 
 export class Main extends React.Component {
   render() {
     return (
-      <Panel>
+      <Card body className="mb-4">
         <p>
           <span>
             You can see{" "}
@@ -35,7 +35,7 @@ export class Main extends React.Component {
             here.
           </a>
         </p>
-      </Panel>
+      </Card>
     );
   }
 }

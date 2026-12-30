@@ -1,10 +1,10 @@
-import express from "express";
+import { AddressInfo } from "net";
 import path from "path";
+import express from "express";
 import compression from "compression";
 import expressSession from "express-session";
 import sessionFileStore from "session-file-store";
-import socketIoSession from "socket.io-express-session";
-import IO from "socket.io";
+import { Server, Socket } from "socket.io";
 
 import mediateClientSocketWithKaly2 from "./mediator";
 
@@ -46,15 +46,17 @@ function run() {
   app.use("/", express.static(path.join(__dirname, "../dist/")));
 
   const server = app.listen(process.env.PORT || DEFAULT_PORT, () => {
-    console.log("Express server listening on port " + server.address().port);
+    console.log("Express server listening on port " + (server.address() as AddressInfo).port);
   });
 
-  const io = IO(server, {
+  const io = new Server(server, {
+    // Pages that were open before the site moved to socket.io 4 can still connect
+    allowEIO3: true,
     allowRequest: (req, callback) => {
       callback(null, !SITE_KEY || req.headers["x-site-key"] === SITE_KEY);
     }
   });
-  io.use(socketIoSession(session));
+  io.use((socket, next) => session(socket.request as express.Request, {} as express.Response, next as express.NextFunction));
   io.on("connection", onClientConnection);
 }
 
@@ -62,6 +64,6 @@ function shouldCompress(req: express.Request, res: express.Response): boolean {
   return req.headers["x-no-compression"] ? false : compression.filter(req, res);
 }
 
-function onClientConnection(clientSocket: SocketIO.Socket) {
+function onClientConnection(clientSocket: Socket) {
   mediateClientSocketWithKaly2(clientSocket, process.env.KALY2_SERVICE_NAME);
 }

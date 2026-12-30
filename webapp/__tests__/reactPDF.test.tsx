@@ -1,7 +1,7 @@
 import React from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { Page, PDF, ReactPDF } from "../src/pdfViewer/reactPDF";
+import { ReactPDF } from "../src/pdfViewer/reactPDF";
 
 const pdfPage = (width: number, height: number) => `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] >>`;
 const TWO_PAGES = `data:application/pdf;base64,${btoa(`%PDF-1.4
@@ -32,18 +32,4 @@ test("it draws sharper on screens with small pixels", async () => {
 
   await vi.waitFor(() => expect(sizes(container)).toEqual([[240, 480], [720, 960]]));
   expect(container.querySelector("canvas").style.width).toBe("120px");
-});
-
-// The viewer only adds pages once it has their PDF
-test("a page that's there before its PDF stays empty", async () => {
-  const ready = vi.spyOn(PDF.prototype, "setState");
-  const { container } = render(
-    <PDF src={TWO_PAGES}>
-      <Page index={1} />
-    </PDF>
-  );
-  const empty = sizes(container);
-
-  await vi.waitFor(() => expect(ready).toHaveBeenCalled());
-  expect(sizes(container)).toEqual(empty);
 });

@@ -1,12 +1,13 @@
 import React from "react";
-import ReactDOM from "react-dom";
-import { HashRouter as Router, Route, Switch } from "react-router-dom";
+import { createRoot } from "react-dom/client";
+import { HashRouter as Router, Route, Routes } from "react-router";
 import { About } from "./about";
 import { Resume } from "./resume";
 import { Robots } from "./robots";
 import { MainGrid } from "./mainGrid";
 import { App } from "./app";
 import "bootstrap/dist/css/bootstrap.min.css";
+import "bootstrap-icons/font/bootstrap-icons.min.css";
 
 class Root extends React.Component {
   render() {
@@ -14,16 +15,16 @@ class Root extends React.Component {
       <Router>
         <div>
           <App />
-          <Switch>
-            <Route exact path="/" component={MainGrid} />
-            <Route path="/resume" component={Resume} />
-            <Route path="/robots" component={Robots} />
-            <Route path="/about" component={About} />
-          </Switch>
+          <Routes>
+            <Route path="/" element={<MainGrid />} />
+            <Route path="/resume" element={<Resume />} />
+            <Route path="/robots" element={<Robots />} />
+            <Route path="/about" element={<About />} />
+          </Routes>
         </div>
       </Router>
     );
   }
 }
 
-ReactDOM.render(<Root />, document.getElementById("app"));
+createRoot(document.getElementById("app")).render(<Root />);
