@@ -16,8 +16,8 @@ spec:
         - name: website
           image: website:local
           env:
-            - name: KALY2_ADDR
-              value: http://kaly2:50051
+            - name: WS_ADDR
+              value: ws://kaly2:9000/api/ws/robot
           ports:
             - containerPort: 3000
           # A port check, since pages need the site key when SITE_KEY is set

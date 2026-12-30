@@ -1,7 +1,6 @@
 import React from "react";
 import Leaflet from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Iteration } from "../gen/SessionService_pb";
 
 type Props = {
   mapDataHandler: Function;
@@ -118,8 +117,6 @@ export class RMap extends React.Component<Props, State> {
     // reconnection unless its layers are reset
     if (this.overlayLayersControl != null) {
       this.map.removeControl(this.overlayLayersControl);
-      // The map is new here and has no layers yet, so this part never runs
-      /* istanbul ignore next -- @preserve */
       this.map.eachLayer(layer => {
         this.map.removeLayer(layer);
       });
@@ -136,7 +133,7 @@ export class RMap extends React.Component<Props, State> {
   }
 
   // It is prohibitively expensive to handle new map data by passing it as new props
-  handleMapData(iteration: Iteration) {
+  handleMapData(jsonData) {
     // Unmodifed Leaflet isn't really designed to render
     // a large number of particles in realtime
     // TODO: use a more efficent Canvas, or WebGL, based renderer?
@@ -145,8 +142,8 @@ export class RMap extends React.Component<Props, State> {
       this.map.removeLayer(this.particles);
     }
 
-    const particleLayersList = iteration.particles
-      .slice(0, Math.min(iteration.particles.length, 10))
+    const particleLayersList = jsonData.particles
+      .slice(0, Math.min(jsonData.particles.length, 10))
       .map(pnt => {
         return Leaflet.circleMarker([pnt.x, pnt.y], {
           radius: 1,
@@ -156,8 +153,8 @@ export class RMap extends React.Component<Props, State> {
     const newParticlesLayerGroup = Leaflet.layerGroup(particleLayersList);
     this.particles.addLayer(newParticlesLayerGroup);
 
-    const odoY = iteration.odoPose.y;
-    const odoX = iteration.odoPose.x;
+    const odoY = jsonData.odoPose.y;
+    const odoX = jsonData.odoPose.x;
     if (this.oldOdoY && this.oldOdoX) {
       this.odoPathLayerGroup.addData({
         type: "LineString",
@@ -170,8 +167,8 @@ export class RMap extends React.Component<Props, State> {
     this.oldOdoY = odoY;
     this.oldOdoX = odoX;
 
-    const trueY = iteration.truePose.y;
-    const trueX = iteration.truePose.x;
+    const trueY = jsonData.truePose.y;
+    const trueX = jsonData.truePose.x;
     if (this.oldTrueY && this.oldTrueX) {
       this.truePath.addData({
         type: "LineString",
@@ -184,8 +181,8 @@ export class RMap extends React.Component<Props, State> {
     this.oldTrueY = trueY;
     this.oldTrueX = trueX;
 
-    const bestY = iteration.bestPose.y;
-    const bestX = iteration.bestPose.x;
+    const bestY = jsonData.bestPose.y;
+    const bestX = jsonData.bestPose.x;
     if (this.oldBestY && this.oldBestX) {
       this.bestPath.addData({
         type: "LineString",

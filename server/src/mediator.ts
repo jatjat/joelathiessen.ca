@@ -1,111 +1,168 @@
-import { randomBytes } from "crypto";
-import { PassThrough, pipeline } from "stream";
-import { MessageInitShape } from "@bufbuild/protobuf";
-import {
-  Code,
-  ConnectError,
-  ConnectRouter,
-  createClient
-} from "@connectrpc/connect";
-import { createGrpcTransport } from "@connectrpc/connect-node";
+import { Socket } from "socket.io";
+import WebSocket from "ws";
 
-import { ControlRequestSchema, SessionService } from "./gen/SessionService_pb";
-import validatedSlamSettings from "./validator";
+import validatedClientMessage from "./validator";
 
-const DEFAULT_ADDR = "http://localhost:50051";
-const KALY2_SERVICE_ADDR = kaly2ServiceName =>
-  `http://${kaly2ServiceName}:50051`;
+const POST_DECIMAL_DIGITS = 2; // limit length of number strings sent from kaly2 to client
+const DEFAULT_WS_ADDR = "ws://localhost:9000/api/ws/robot";
+const KALY2_SERVICE_WS_ADDR = kaly2ServiceName =>
+  `ws://${kaly2ServiceName}:9000/api/ws/robot`;
 const KALY_PING_INTERVAL_MS = 15000;
-const PAGE_KEEP_ALIVE_MS = 30000;
 
-type Request = MessageInitShape<typeof ControlRequestSchema>["request"];
+function mediateClientSocketWithKaly2(
+  clientSocket: Socket,
+  kaly2ServiceDNSName: string
+) {
+  var kaly2WS: WebSocket = null;
 
-// Answers the pages' calls. Each page gets a stream of its robot's steps, and changes its robot with
-// separate calls. They all go to kaly2 on one stream, which stays with the kaly2 server that has the robot
-function mediatePagesWithKaly2(kaly2ServiceDNSName?: string) {
-  const kaly2 = createClient(
-    SessionService,
-    createGrpcTransport({
-      baseUrl: getKaly2ServiceAddr(kaly2ServiceDNSName),
-      pingIntervalMs: KALY_PING_INTERVAL_MS
-    })
-  );
-  const robots = new Map<bigint, PassThrough>();
+  init();
 
-  function send(robotSessionId: bigint, request: Request) {
-    const toKaly2 = robots.get(robotSessionId);
-    if (!toKaly2) {
-      throw new ConnectError("This robot isn't running here", Code.NotFound);
-    }
-    toKaly2.write({ request });
+  function init() {
+    const addr = getKaly2ServiceAddr(kaly2ServiceDNSName);
+    connectToNewKaly2Address(addr);
   }
 
-  return (router: ConnectRouter) =>
-    router.service(SessionService, {
-      async *subscribeNew(subscribeNew, { signal }) {
-        // Not kaly2's number, because every kaly2 server counts from 1
-        const robotSessionId = randomBytes(8).readBigUInt64BE() >> 1n;
-        const toKaly2 = new PassThrough({ objectMode: true });
-        const toPage = new PassThrough({ objectMode: true });
-        // Cloudflare closes streams that are quiet for 2 minutes, like a paused robot's. And it only
-        // notices that a page is gone when there's something to send
-        const keepAlive = setInterval(
-          () => toPage.write({}),
-          PAGE_KEEP_ALIVE_MS
-        );
-        const letGo = () => {
-          clearInterval(keepAlive);
-          robots.delete(robotSessionId);
-          toKaly2.end();
-        };
-        // The code below stops where it is when the page leaves, so its finally isn't enough
-        signal.addEventListener("abort", letGo);
+  function getKaly2ServiceAddr(serviceDNSName?: string): string {
+    // A full address, e.g. kaly2's Cloud Run URL, takes precedence
+    const serviceAddr = process.env.WS_ADDR
+      ? process.env.WS_ADDR
+      : !!serviceDNSName
+      ? KALY2_SERVICE_WS_ADDR(serviceDNSName)
+      : DEFAULT_WS_ADDR;
+    console.log("Using kaly2 server address: ", serviceAddr);
+    return serviceAddr;
+  }
 
-        robots.set(robotSessionId, toKaly2);
-        send(robotSessionId, { case: "subscribeNew", value: subscribeNew });
-        try {
-          // Ends or fails toPage when kaly2 does
-          pipeline(kaly2.control(toKaly2, { signal }), toPage, () => {});
-          for await (const response of toPage) {
-            yield { ...response, robotSessionId };
-          }
-        } catch (error) {
-          if (!signal.aborted) {
-            console.log("Error encountered in connection to kaly2: ", error);
-          }
-          throw new ConnectError("Lost the connection to kaly2", Code.Unavailable);
-        } finally {
-          letGo();
+  function connectToNewKaly2Address(
+    address: string,
+    successListener: Function = null
+  ) {
+    // Only onKalyWSMessage connects a second time, and that part never runs
+    /* istanbul ignore if -- @preserve */
+    if (kaly2WS) {
+      console.log("terminating because old kaly2WS already exists");
+      kaly2WS.terminate();
+    }
+    kaly2WS = new WebSocket(address);
+    kaly2WS.on("error", error => {
+      const errorText = "Websocket error encountered in connection to kaly2";
+      console.log(errorText + ": ", error);
+      const errorMsg = {
+        msgType: "connectionToKaly2Error",
+        msg: {
+          errorDescription: errorText
         }
-      },
+      };
+      clientSocket.emit("message", errorMsg);
+    });
+    kaly2WS.on("message", data => onKalyWSMessage(data.toString()));
 
-      modifySlamSettings(settings) {
-        send(settings.robotSessionId, {
-          case: "modifySlamSettings",
-          value: validatedSlamSettings(settings)
-        });
-        return {};
-      },
+    kaly2WS.on("open", () => {
+      console.log("Client connected");
+      clientSocket.on("message", (data: {}) => onClientMessage(data));
+      clientSocket.on("disconnect", () => {
+        kaly2WS.terminate();
+        console.log("Client disconnected");
+      });
 
-      modifySessionSettings({ robotSessionId, shouldRun }) {
-        send(robotSessionId, {
-          case: "modifySessionSettings",
-          value: { shouldRun }
-        });
-        return {};
+      closeIfKalyWsTimeout();
+      /* istanbul ignore if -- @preserve */
+      if (successListener) {
+        successListener();
       }
     });
+  }
+
+  function onKalyWSMessage(data) {
+    const lessPrecise = makeLessPrecise(data);
+    // data is still JSON text here, so it has no msgType and neither part runs
+    /* istanbul ignore next -- @preserve */
+    if (data.msgType === "slamSettings") {
+      console.log("Sending slamSettings from kaly2 to client: " + lessPrecise);
+    } else if (
+      data.msgType === "robotSessionSubscribe" &&
+      data.msg.success === false &&
+      data.msg.alternateServerAddress
+    ) {
+      console.log(
+        "Subscribing to new kaly2 server becasue got subscription failure: ",
+        lessPrecise
+      );
+      connectToNewKaly2Address(data.msg.alternateServerAddress, () => {
+        const subscribeMsg = {
+          msgType: "robotSessionSubscribe",
+          msg: {
+            sessionID: data.msg.sessionID
+          }
+        };
+        console.log(
+          "Sending robotSessionSubscribe to new kaly2 server: " + subscribeMsg
+        );
+        kaly2WS.emit("message", subscribeMsg);
+      });
+      return;
+    }
+
+    //console.log("Server sending from kaly2 to client: ", lessPrecise);
+    clientSocket.emit("message", lessPrecise);
+  }
+
+  function makeLessPrecise(data): string {
+    return JSON.stringify(JSON.parse(data), (key, value) => {
+      if (typeof value == "number") {
+        return parseFloat(value.toFixed(POST_DECIMAL_DIGITS));
+      }
+      return value;
+    });
+  }
+
+  function onClientMessage(data: any) {
+    console.log("Server recieved from client: " + JSON.stringify(data));
+    if (kaly2WS.readyState === WebSocket.OPEN) {
+      const validated = validatedClientMessage(data);
+      if (validated.isValid) {
+        const validDataStr = JSON.stringify(validated.data);
+        console.log("Server sending to kaly2: " + validDataStr);
+        kaly2WS.send(validDataStr, err => {
+          if (err) {
+            console.log("Error sending to kaly2: ", err);
+          }
+        });
+      }
+    } else {
+      console.log("Not sending to kaly2; connection is not open");
+    }
+  }
+
+  function closeIfKalyWsTimeout() {
+    var isAlive = true;
+    const kalyPingInterval = setInterval(() => {
+      if (
+        kaly2WS.readyState === WebSocket.CLOSING ||
+        kaly2WS.readyState === WebSocket.CLOSED
+      ) {
+        console.log(
+          "Websocket connection to kaly2 is closing or closed; terminating client connection"
+        );
+        clearInterval(kalyPingInterval);
+        return clientSocket.disconnect();
+      } else if (isAlive === false) {
+        console.log(
+          "Websocket timeout encountered in connection to kaly2; terminating it, and client connection"
+        );
+        clearInterval(kalyPingInterval);
+        clientSocket.disconnect();
+        return kaly2WS.terminate();
+      } else {
+        isAlive = false;
+        kaly2WS.ping();
+      }
+    }, KALY_PING_INTERVAL_MS);
+
+    kaly2WS.on("pong", () => {
+      isAlive = true;
+    });
+  }
 }
 
-function getKaly2ServiceAddr(serviceDNSName?: string): string {
-  // A full address, e.g. kaly2's Cloud Run URL, takes precedence
-  const serviceAddr = process.env.KALY2_ADDR
-    ? process.env.KALY2_ADDR
-    : !!serviceDNSName
-    ? KALY2_SERVICE_ADDR(serviceDNSName)
-    : DEFAULT_ADDR;
-  console.log("Using kaly2 server address: ", serviceAddr);
-  return serviceAddr;
-}
-
-export default mediatePagesWithKaly2;
+export default mediateClientSocketWithKaly2;

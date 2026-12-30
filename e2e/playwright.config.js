@@ -9,7 +9,7 @@ export default defineConfig({
   reporter: "list",
   // Without an address, start the whole site here, see the top folder's package.json
   webServer: process.env.SITE_URL ? undefined : [
-    { name: "kaly2", command: "npm run kaly2", cwd: "..", port: 50051, reuseExistingServer: true, timeout: 300000 },
+    { name: "kaly2", command: "npm run kaly2", cwd: "..", port: 9000, reuseExistingServer: true, timeout: 300000 },
     { name: "website", command: "npm run site", cwd: "..", port: 3000, timeout: 60000 }
   ],
   use: {

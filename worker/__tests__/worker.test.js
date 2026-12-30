@@ -37,9 +37,7 @@ describe("the site itself", () => {
     expect(response.headers.get("location")).toBe("https://joelathiessen.ca/a?b=c");
   });
 
-  const CALL = "/ca.joelathiessen.kaly2.proto.SessionService/SubscribeNew";
-
-  test.each(["/", "/favicon.ico", "/main-0123.bundle.js", "/0.worker.js", "/font.woff2", "/css/a.css", CALL])(
+  test.each(["/", "/favicon.ico", "/main-0123.bundle.js", "/0.worker.js", "/font.woff2", "/css/a.css", "/socket.io/?EIO=3"])(
     "%s comes from the website",
     async (path) => {
       expect((await visit(path)).status).toBe(200);
@@ -114,15 +112,11 @@ describe("a branch's preview", () => {
     expect(response.headers.get("location")).toBe(`${PREVIEW}?a=1`);
   });
 
-  test("the robot's steps arrive one by one, while the call is still going", async () => {
-    const { readable, writable } = new TransformStream();
-    upstream.mockResolvedValue(new Response(readable));
-    const call = `${PREVIEW}ca.joelathiessen.kaly2.proto.SessionService/SubscribeNew`;
-    const steps = (await visit(call, { method: "POST", body: "subscribe", ...withCookie(OWNER) })).body.getReader();
+  test("a websocket passes through untouched", async () => {
+    const socket = new Response(null, { status: 101, webSocket: new WebSocketPair()[0] });
+    upstream.mockResolvedValue(socket);
 
-    writable.getWriter().write(new TextEncoder().encode("a step"));
-    expect(new TextDecoder().decode((await steps.read()).value)).toBe("a step");
-    expect(upstream.mock.calls[0][1].method).toBe("POST");
+    expect(await visit(`${PREVIEW}socket.io/`, withCookie(OWNER))).toBe(socket);
   });
 
   test.each([

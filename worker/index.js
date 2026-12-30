@@ -8,7 +8,7 @@
 // Settings are Worker secrets, so nothing about the hosting lives in this repo:
 // SITE_KEY, SHARE_CODE, PROD_ORIGIN, PREVIEW_ORIGIN (contains {tag}), OTHER_ORIGIN
 
-const SITE_PATH = /^\/(|favicon\.ico|[\w-]+\.(bundle\.js|worker\.js|woff2?|ttf)|(css|img|public|ca\.joelathiessen\.kaly2\.proto\.SessionService)\/.*)$/;
+const SITE_PATH = /^\/(|favicon\.ico|[\w-]+\.(bundle\.js|worker\.js|woff2?|ttf)|(css|img|public|socket\.io)\/.*)$/;
 const SHARE_PATH = /^\/share\/(website|kaly2)\/([a-z0-9-]{1,28})(\/.*)?$/;
 const TAG_PREFIX = { website: "w-", kaly2: "k-" };
 const OWNER_COOKIE = "share-owner";
@@ -76,6 +76,7 @@ async function sharePreview(request, env, url, kind, name, rest) {
   if (!rest) return redirect(base + url.search);
 
   const response = await forward(request, env, origin + rest + url.search);
+  if (response.status === 101) return response; // websocket upgrade
   const out = new Response(response.body, response);
   for (const [k, v] of Object.entries(PRIVATE)) out.headers.set(k, v);
   if (owner) out.headers.append("set-cookie", ownerCookie(env));
