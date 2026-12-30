@@ -17,6 +17,8 @@ const KALY2_SERVICE_ADDR = kaly2ServiceName =>
   `http://${kaly2ServiceName}:50051`;
 const KALY_PING_INTERVAL_MS = 15000;
 const PAGE_KEEP_ALIVE_MS = 30000;
+// Visitors are told apart by their IP address. A few people can share one, for example at home
+const MAX_ROBOTS_PER_VISITOR = 10;
 
 type Request = MessageInitShape<typeof ControlRequestSchema>["request"];
 
@@ -31,6 +33,7 @@ function mediatePagesWithKaly2(kaly2ServiceDNSName?: string) {
     })
   );
   const robots = new Map<bigint, PassThrough>();
+  const robotsPerVisitor = new Map<string, number>();
 
   function send(robotSessionId: bigint, request: Request) {
     const toKaly2 = robots.get(robotSessionId);
@@ -42,7 +45,16 @@ function mediatePagesWithKaly2(kaly2ServiceDNSName?: string) {
 
   return (router: ConnectRouter) =>
     router.service(SessionService, {
-      async *subscribeNew(subscribeNew, { signal }) {
+      async *subscribeNew(subscribeNew, { signal, requestHeader }) {
+        // Cloudflare puts the visitor's IP address in the header cf-connecting-ip. Without Cloudflare,
+        // like on a developer's computer, the header is missing and there's no limit
+        const visitor = requestHeader.get("cf-connecting-ip") ?? "";
+        const running = robotsPerVisitor.get(visitor) ?? 0;
+        if (visitor && running >= MAX_ROBOTS_PER_VISITOR) {
+          throw new ConnectError("Too many robots at once", Code.ResourceExhausted);
+        }
+        robotsPerVisitor.set(visitor, running + 1);
+
         // Not kaly2's number, because every kaly2 server counts from 1
         const robotSessionId = randomBytes(8).readBigUInt64BE() >> 1n;
         const toKaly2 = new PassThrough({ objectMode: true });
@@ -54,8 +66,11 @@ function mediatePagesWithKaly2(kaly2ServiceDNSName?: string) {
           PAGE_KEEP_ALIVE_MS
         );
         const letGo = () => {
+          // letGo can run twice for one robot: when its page leaves, and when its stream ends
+          if (!robots.delete(robotSessionId)) return;
           clearInterval(keepAlive);
-          robots.delete(robotSessionId);
+          const left = robotsPerVisitor.get(visitor) - 1;
+          left > 0 ? robotsPerVisitor.set(visitor, left) : robotsPerVisitor.delete(visitor);
           toKaly2.end();
         };
         // The code below stops where it is when the page leaves, so its finally isn't enough
