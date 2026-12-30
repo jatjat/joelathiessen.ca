@@ -69,9 +69,9 @@ afterEach(() => {
 const website = () => createClient(SessionService, createRouterTransport(mediatePagesWithKaly2()));
 
 // Opens a page, and gives its end of the stream after its robot's first step
-async function open(pages = website()) {
+async function open(pages = website(), headers = {}) {
   const leaving = new AbortController();
-  const stream = pages.subscribeNew({}, { signal: leaving.signal })[Symbol.asyncIterator]();
+  const stream = pages.subscribeNew({}, { signal: leaving.signal, headers })[Symbol.asyncIterator]();
   const opened = robots.length;
   const first = stream.next();
   await vi.waitFor(() => expect(robots.length).toBeGreaterThan(opened));
@@ -110,6 +110,21 @@ test("a page changes its own robot, although kaly2 gives both the same number", 
 
   await vi.waitFor(() => expect(second.robot.requests).toHaveLength(2));
   expect(first.robot.requests).toHaveLength(1);
+});
+
+test("a visitor can run ten robots at once, and another one when a page is closed", async () => {
+  const pages = website();
+  const visitor = { "cf-connecting-ip": "203.0.113.1" };
+  const opened = [];
+  for (let i = 0; i < 10; i++) opened.push(await open(pages, visitor));
+
+  const eleventh = () => pages.subscribeNew({}, { headers: visitor })[Symbol.asyncIterator]().next();
+  await expect(eleventh()).rejects.toMatchObject({ code: Code.ResourceExhausted });
+  await open(pages, { "cf-connecting-ip": "203.0.113.2" });
+
+  opened[0].leave();
+  await vi.waitFor(() => expect(opened[0].robot.left).toBe(true));
+  await open(pages, visitor);
 });
 
 test("a robot that isn't here can't be changed", async () => {

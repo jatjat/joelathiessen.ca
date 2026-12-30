@@ -8,3 +8,8 @@ test.each([
 ])("SLAM settings %o are sent as %o", (asked, allowed) => {
   expect(validatedSlamSettings(asked)).toEqual(allowed);
 });
+
+test.each([NaN, Infinity, -Infinity])("a variance of %s is refused", variance => {
+  expect(() => validatedSlamSettings({ numParticles: 20, sensorDistVar: variance, sensorAngVar: 0.01 })).toThrow("numbers");
+  expect(() => validatedSlamSettings({ numParticles: 20, sensorDistVar: 0.5, sensorAngVar: variance })).toThrow("numbers");
+});
