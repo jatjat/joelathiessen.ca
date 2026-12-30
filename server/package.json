@@ -12,6 +12,7 @@
   "author": "Joel Thiessen",
   "license": "ISC",
   "devDependencies": {
+    "@types/node": "9.4.7",
     "typescript": "^5.9.3",
     "vite": "^8.4.6"
   },
