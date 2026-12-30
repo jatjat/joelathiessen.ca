@@ -1,2 +1,6 @@
 # pdfjs-dist asks for webpack 3, which the page doesn't use
 autoInstallPeers: false
+
+# Packages that may run a script when they're installed. uws is an optional part of socket.io
+allowBuilds:
+  uws: false

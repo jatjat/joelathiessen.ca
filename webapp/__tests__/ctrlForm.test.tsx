@@ -52,7 +52,10 @@ test("empty fields apply the defaults", async () => {
   const { onCtrlMsg } = open();
   await page.getByRole("button", { name: "Apply" }).click();
 
-  expect(onCtrlMsg).toHaveBeenCalledWith({ numParticles: 20, sensorDistVar: 0.5, sensorAngVar: 0.01 });
+  expect(onCtrlMsg).toHaveBeenCalledWith({
+    msgType: "slamSettings",
+    msg: { numParticles: 20, sensorDistVar: 0.5, sensorAngVar: 0.01 }
+  });
 });
 
 test("filled in fields are applied", async () => {
@@ -62,7 +65,10 @@ test("filled in fields are applied", async () => {
   await page.getByLabelText(ANGLE).fill("0.02");
   await page.getByRole("button", { name: "Apply" }).click();
 
-  expect(onCtrlMsg).toHaveBeenCalledWith({ numParticles: 30, sensorDistVar: 0.4, sensorAngVar: 0.02 });
+  expect(onCtrlMsg).toHaveBeenCalledWith({
+    msgType: "slamSettings",
+    msg: { numParticles: 30, sensorDistVar: 0.4, sensorAngVar: 0.02 }
+  });
 });
 
 test("the question button opens the help", async () => {

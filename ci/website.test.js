@@ -1,8 +1,5 @@
 // CI starts the built website on port 3102, with a kaly2 address where nothing is listening
-import { Code, createClient } from "@connectrpc/connect";
-import { createGrpcWebTransport } from "@connectrpc/connect-node";
 import { beforeAll, expect, test, vi } from "vitest";
-import { SessionService } from "../server/src/gen/SessionService_pb.ts";
 import worker from "../worker/index.js";
 
 const SITE = "127.0.0.1:3102";
@@ -38,9 +35,10 @@ test("the page loads each script once, and their names change with their content
 });
 
 test("the website keeps serving pages when it can't reach kaly2", async () => {
-  const page = createClient(SessionService, createGrpcWebTransport({ baseUrl: `http://${SITE}`, httpVersion: "1.1" }));
-  const steps = page.subscribeNew({})[Symbol.asyncIterator]();
-  await expect(steps.next()).rejects.toMatchObject({ code: Code.Unavailable });
+  const socket = new WebSocket(`ws://${SITE}/socket.io/?EIO=3&transport=websocket`);
+  await new Promise((resolve) => {
+    socket.onmessage = ({ data }) => String(data).includes("connectionToKaly2Error") && resolve();
+  });
 
   expect((await fetch(`http://${SITE}/`)).ok).toBe(true);
 });
