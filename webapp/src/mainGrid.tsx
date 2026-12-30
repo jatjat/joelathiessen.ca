@@ -1,22 +1,21 @@
 import React from "react";
-import ReactDOM from "react-dom";
-import { Grid, Row, Col } from "react-bootstrap";
+import { Container, Row, Col } from "react-bootstrap";
 import { Jumbo } from "./jumbo";
 import { Main } from "./main";
 
 export class MainGrid extends React.Component {
   render() {
     return (
-      <Grid>
+      <Container>
         <Row>
-          <Col xs={12} md={9}>
+          <Col xs={12} lg={9}>
             <Jumbo />
           </Col>
-          <Col xs={12} md={9}>
+          <Col xs={12} lg={9}>
             <Main />
           </Col>
         </Row>
-      </Grid>
+      </Container>
     );
   }
 }

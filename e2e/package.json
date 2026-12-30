@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "looks": "playwright test --config looks.config.js"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1"

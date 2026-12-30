@@ -1,6 +1,5 @@
 import React from "react";
-import ReactDOM from "react-dom";
-import { Grid, Row, Col, Panel, Well } from "react-bootstrap";
+import { Card, Container, Row, Col } from "react-bootstrap";
 import { ReactPDF } from "./pdfViewer/reactPDF";
 import { rotl33tStr } from "./util";
 
@@ -18,31 +17,26 @@ export class Resume extends React.Component<Props, State> {
 
   render() {
     return (
-      <Grid>
+      <Container>
         <Row>
-          <Col xs={12} md={9}>
-            <Panel>
-              <Col xs={12} md={9}>
-                {" "}
-                A viewable copy of my resume is included below{" "}
-                <a
-                  id="resumeDownloadLink"
-                  href={this.props.resSrc}
-                  download="JoelThiessenResume.pdf"
-                >
-                  (direct link)
-                </a>.
-                <br />
-              </Col>
-            </Panel>
-            <span />
-            <Well>
+          <Col xs={12} lg={9}>
+            <Card body className="mb-4">
+              A viewable copy of my resume is included below{" "}
+              <a
+                id="resumeDownloadLink"
+                href={this.props.resSrc}
+                download="JoelThiessenResume.pdf"
+              >
+                (direct link)
+              </a>
+              .
+            </Card>
+            <Card body className="mb-4 bg-body-tertiary">
               <ReactPDF src={this.props.resSrc} />
-            </Well>
+            </Card>
           </Col>
-          <Col xs={12} md={9} />
         </Row>
-      </Grid>
+      </Container>
     );
   }
 }

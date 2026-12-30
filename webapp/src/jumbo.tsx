@@ -1,24 +1,22 @@
 import React from "react";
-import { Link } from "react-router-dom";
-import { Button, Jumbotron } from "react-bootstrap";
-import { LinkContainer } from "react-router-bootstrap";
+import { Link } from "react-router";
 
 export class Jumbo extends React.Component {
   render() {
     return (
-      <Jumbotron>
-        <h1>Welcome!</h1>
-        <p>
+      <div className="p-5 mb-4 bg-body-tertiary rounded-3">
+        <h1 className="display-5 fw-bold">Welcome!</h1>
+        <p className="fs-4">
           I, Joel Thiessen, am a software developer based near Winnipeg,
           Manitoba. You can check out one of my projects, a self-locating-robot
           simulation, right <Link to={"/robots"}>here</Link>.
         </p>
         <p>
-          <LinkContainer to={"/robots"}>
-            <Button bsStyle="primary">Show me!</Button>
-          </LinkContainer>
+          <Link to="/robots" className="btn btn-primary">
+            Show me!
+          </Link>
         </p>
-      </Jumbotron>
+      </div>
     );
   }
 }

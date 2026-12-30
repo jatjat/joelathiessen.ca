@@ -1,14 +1,5 @@
 import React from "react";
-import {
-  Button,
-  ButtonGroup,
-  ButtonToolbar,
-  ControlLabel,
-  Glyphicon,
-  FormGroup,
-  FormControl,
-  HelpBlock
-} from "react-bootstrap";
+import { Button, ButtonGroup, ButtonToolbar, Form } from "react-bootstrap";
 import Validator from "validator";
 
 type Props = {
@@ -184,92 +175,89 @@ export class CtrlForm extends React.Component<Props, State> {
     }
   }
 
+  renderFeedback({ validity, msg }) {
+    return validity == "error" ? (
+      <Form.Control.Feedback type="invalid">{msg}</Form.Control.Feedback>
+    ) : (
+      msg && (
+        <Form.Text className="d-block text-warning-emphasis">{msg}</Form.Text>
+      )
+    );
+  }
+
   render() {
     const numPartValidity = this.getNumParticlesValidationState(true);
     const sensorDistVarValidity = this.getSensorDistVarValidationState(true);
     const sensorAngVarValidity = this.getSensorAngVarValidationState(true);
 
-    var numParticlesHelpBlock = null;
-    if (numPartValidity.validity != "success") {
-      numParticlesHelpBlock = <HelpBlock>{numPartValidity.msg}</HelpBlock>;
-    }
-    var sensorDistVarHelpBlock = null;
-    if (sensorDistVarValidity.validity != "success") {
-      sensorDistVarHelpBlock = (
-        <HelpBlock>{sensorDistVarValidity.msg}</HelpBlock>
-      );
-    }
-    var sensorAngVarHelpBlock = null;
-    if (sensorAngVarValidity.validity != "success") {
-      sensorAngVarHelpBlock = <HelpBlock>{sensorAngVarValidity.msg}</HelpBlock>;
-    }
     return (
       <form>
-        <FormGroup
-          controlId="numParticlesForm"
-          validationState={this.getNumParticlesValidationState(undefined)}
-        >
-          <ControlLabel>Number of Particles</ControlLabel>
-          <FormControl
+        <Form.Group controlId="numParticlesForm" className="mb-3">
+          <Form.Label>Number of Particles</Form.Label>
+          <Form.Control
             type="text"
+            isValid={numPartValidity.validity == "success"}
+            isInvalid={numPartValidity.validity == "error"}
             value={this.state.numParticles}
-            placeholder={
-              "Number of particles (1-" +
-              this.MAX_PARTICLES +
-              "), default: " +
-              this.DEFAULT_NUM_PARTICLES +
-              ")"
-            }
+            placeholder={String(this.DEFAULT_NUM_PARTICLES)}
+            aria-describedby="numParticlesHelp"
             onChange={this.handleNumParticlesChange}
           />
-          <FormControl.Feedback />
-          {numParticlesHelpBlock}
-        </FormGroup>
-        <FormGroup
-          controlId="sensorDistVarForm"
-          validationState={this.getSensorDistVarValidationState(undefined)}
-        >
-          <ControlLabel>Hypothetical sensor distance variance</ControlLabel>
-          <FormControl
+          {this.renderFeedback(numPartValidity)}
+          <Form.Text id="numParticlesHelp">
+            1 to {this.MAX_PARTICLES}, default: {this.DEFAULT_NUM_PARTICLES}
+          </Form.Text>
+        </Form.Group>
+        <Form.Group controlId="sensorDistVarForm" className="mb-3">
+          <Form.Label>Hypothetical sensor distance variance</Form.Label>
+          <Form.Control
             type="text"
+            isValid={sensorDistVarValidity.validity == "success"}
+            isInvalid={sensorDistVarValidity.validity == "error"}
             value={this.state.sensorDistVar}
-            placeholder={
-              "Hypothetical variance (default: " +
-              this.DEFAULT_DIST_VAR +
-              " units)"
-            }
+            placeholder={String(this.DEFAULT_DIST_VAR)}
+            aria-describedby="sensorDistVarHelp"
             onChange={this.handleSensorDistVarChange}
           />
-          <FormControl.Feedback />
-          {sensorDistVarHelpBlock}
-        </FormGroup>
-        <FormGroup
-          controlId="sensorAngVarForm"
-          validationState={this.getSensorAngVarValidationState(undefined)}
-        >
-          <ControlLabel>Hypothetical sensor angle variance</ControlLabel>
-          <FormControl
+          {this.renderFeedback(sensorDistVarValidity)}
+          <Form.Text id="sensorDistVarHelp">
+            Default: {this.DEFAULT_DIST_VAR} units
+          </Form.Text>
+        </Form.Group>
+        <Form.Group controlId="sensorAngVarForm" className="mb-3">
+          <Form.Label>Hypothetical sensor angle variance</Form.Label>
+          <Form.Control
             type="text"
+            isValid={sensorAngVarValidity.validity == "success"}
+            isInvalid={sensorAngVarValidity.validity == "error"}
             value={this.state.sensorAngVar}
-            placeholder={
-              "Hypothetical variance (default: " +
-              this.DEFAULT_ANG_VAR +
-              " radians)"
-            }
+            placeholder={String(this.DEFAULT_ANG_VAR)}
+            aria-describedby="sensorAngVarHelp"
             onChange={this.handleSensorAngVarChange}
           />
-          <FormControl.Feedback />
-          {sensorAngVarHelpBlock}
-        </FormGroup>
-        <ButtonToolbar>
+          {this.renderFeedback(sensorAngVarValidity)}
+          <Form.Text id="sensorAngVarHelp">
+            Default: {this.DEFAULT_ANG_VAR} radians
+          </Form.Text>
+        </Form.Group>
+        <ButtonToolbar className="gap-2">
           <ButtonGroup>
-            <Button bsStyle="info" onClick={this.props.openHelpModal}>
-              <Glyphicon glyph="question-sign" /> What do these settings do?
+            <Button
+              size="sm"
+              variant="outline-secondary"
+              onClick={this.props.openHelpModal}
+            >
+              <i className="bi bi-question-circle-fill" /> What do these
+              settings do?
             </Button>
           </ButtonGroup>
           <ButtonGroup>
-            <Button bsStyle="primary" onClick={this.handleApplyButtonClick}>
-              <Glyphicon glyph="ok" /> Apply
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={this.handleApplyButtonClick}
+            >
+              <i className="bi bi-check-lg" /> Apply
             </Button>
           </ButtonGroup>
         </ButtonToolbar>

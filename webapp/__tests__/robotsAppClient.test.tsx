@@ -1,11 +1,11 @@
 import React from "react";
-import IO from "socket.io-client";
+import { io } from "socket.io-client";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { RobotsApp } from "../src/RobotsAppClient/robotsAppClient";
 
-vi.mock("socket.io-client", () => ({ __esModule: true, default: vi.fn() }));
+vi.mock("socket.io-client", () => ({ io: vi.fn() }));
 
 const pose = { x: 1, y: 2 };
 const slamInfo = { particles: [pose], odoPose: pose, truePose: pose, bestPose: pose };
@@ -16,7 +16,7 @@ let socket;
 beforeEach(() => {
   handlers = {};
   socket = { on: (event, handler) => (handlers[event] = handler), emit: vi.fn(), disconnect: vi.fn() };
-  vi.mocked(IO).mockReturnValue(socket);
+  vi.mocked(io).mockReturnValue(socket);
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
 
@@ -41,10 +41,10 @@ function start() {
 test("it asks for a new robot, then starts it", () => {
   start();
 
-  expect(IO).toHaveBeenCalledWith("/", expect.objectContaining({ reconnect: true }));
+  expect(io).toHaveBeenCalledWith("/", { path: expect.stringMatching(/\/socket\.io$/) });
   expect(sent()).toEqual([
     { msgType: "robotSessionSubscribe", msg: { sessionID: undefined } },
-    { msgType: "robotSessionSettings", msg: expect.objectContaining({ shouldRun: true, shouldReset: false }) }
+    { msgType: "robotSessionSettings", msg: { sessionID: 7, shouldRun: true, shouldReset: false } }
   ]);
 });
 
@@ -76,8 +76,11 @@ test("Reset asks for a new robot, and the map waits for it", async () => {
   expect(stroke).not.toHaveBeenCalled();
 
   says("robotSessionSettings", { isRunning: true });
-  says("slamInfo", slamInfo);
-  await vi.waitFor(() => expect(stroke).toHaveBeenCalled());
+  // The robot keeps sending steps, and the map shows them once the page knows about its reply
+  await vi.waitFor(() => {
+    says("slamInfo", slamInfo);
+    expect(stroke).toHaveBeenCalled();
+  });
 });
 
 test("applied settings name the robot", async () => {
@@ -90,7 +93,7 @@ test("applied settings name the robot", async () => {
   });
 });
 
-test.each(["disconnect", "error"])("the buttons do nothing after: %s", async event => {
+test.each(["disconnect", "connect_error"])("the buttons do nothing after: %s", async event => {
   start();
   handlers[event]();
   socket.emit.mockClear();

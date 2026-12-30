@@ -67,7 +67,7 @@ test("the front page leads to the demo, with its icons", async ({ page }) => {
   await expect(page.locator(".map")).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset Simulation" })).toBeVisible();
   await expect
-    .poll(() => page.evaluate(() => [...document.fonts].some((f) => /Glyphicons/.test(f.family) && f.status === "loaded")), {
+    .poll(() => page.evaluate(() => [...document.fonts].some((f) => /bootstrap-icons/.test(f.family) && f.status === "loaded")), {
       message: "the buttons' icons load"
     })
     .toBe(true);
@@ -151,7 +151,7 @@ test("the resume and about pages show their contents", async ({ page }) => {
 
   await page.goto("./");
   await topBar(page, "Resume").click();
-  await expect(page.locator(".well canvas").first()).toBeVisible();
+  await expect(page.locator(".pdf-viewer canvas").first()).toBeVisible();
 
   await topBar(page, "About").click();
   await expect(page.getByText("About this website")).toBeVisible();

@@ -3,14 +3,13 @@ import {
   Button,
   ButtonGroup,
   ButtonToolbar,
-  Glyphicon,
-  Grid,
+  Card,
+  Container,
   Modal,
   Row,
-  Col,
-  Panel
+  Col
 } from "react-bootstrap";
-import IO from "socket.io-client";
+import { io } from "socket.io-client";
 import { CtrlForm } from "./ctrlForm";
 import { RMap } from "./rMap";
 import { StartButton } from "./startButton";
@@ -49,12 +48,11 @@ export class RobotsApp extends React.Component<Props, State> {
 
     this.onCtrlMsg = this.onCtrlMsg.bind(this);
 
-    this.io = IO(this.props.namespace, {
-      reconnect: true,
+    this.io = io(this.props.namespace, {
       // Relative to the page, so it also works under a path prefix
       path: location.pathname.replace(/[^/]*$/, "") + "socket.io"
     });
-    this.io.on("message", (data, flags) => {
+    this.io.on("message", data => {
       const jsonData = JSON.parse(data);
       this.history += jsonData;
 
@@ -81,7 +79,7 @@ export class RobotsApp extends React.Component<Props, State> {
           const startMsg = {
             msgType: "robotSessionSettings",
             msg: {
-              sessionID: this.state.sessionID,
+              sessionID: jsonData.msg.sessionID,
               shouldRun: true,
               shouldReset: false
             }
@@ -98,14 +96,14 @@ export class RobotsApp extends React.Component<Props, State> {
       console.log("connected");
     });
 
-    this.io.on("disconnect", data => {
+    this.io.on("disconnect", () => {
       this.setState({
         connected: "disconnected"
       });
       console.log("disconnected");
     });
 
-    this.io.on("error", error => {
+    this.io.on("connect_error", error => {
       this.setState({
         connected: "failed"
       });
@@ -214,48 +212,57 @@ export class RobotsApp extends React.Component<Props, State> {
             </p>
           </Modal.Body>
           <Modal.Footer>
-            <Button onClick={this.closeHelpModal}>Close</Button>
+            <Button variant="secondary" onClick={this.closeHelpModal}>
+              Close
+            </Button>
           </Modal.Footer>
         </Modal>
-        <Grid>
+        <Container>
           <Row>
-            <Col xs={12} md={8} mdPush={4}>
-              <Panel className="mapPanel">
+            <Col xs={12} lg={{ span: 8, order: 2 }}>
+              <Card body className="mb-4">
                 <RMap
                   resetting={this.state.resetting}
                   mapDataHandler={this.setHandleMapData}
                 />
-              </Panel>
+              </Card>
             </Col>
-            <Col xs={12} md={4} mdPull={8}>
-              <Panel header="FastSLAM Settings">
-                <CtrlForm
-                  openHelpModal={this.openHelpModal}
-                  connected={this.state.connected}
-                  onCtrlMsg={this.onCtrlMsg}
-                />
-              </Panel>
-              <Panel header="Simulation Settings">
-                <ButtonToolbar>
-                  <ButtonGroup>
-                    <Button
-                      bsStyle="danger"
-                      onClick={this.handleResetButtonClick}
-                    >
-                      <Glyphicon glyph="remove-circle" /> Reset Simulation
-                    </Button>
-                  </ButtonGroup>
-                  <ButtonGroup>
-                    <StartButton
-                      running={this.state.isRunning}
-                      onClick={this.handleStartButtonClick}
-                    />
-                  </ButtonGroup>
-                </ButtonToolbar>
-              </Panel>
+            <Col xs={12} lg={{ span: 4, order: 1 }}>
+              <Card className="mb-4">
+                <Card.Header>FastSLAM Settings</Card.Header>
+                <Card.Body>
+                  <CtrlForm
+                    openHelpModal={this.openHelpModal}
+                    connected={this.state.connected}
+                    onCtrlMsg={this.onCtrlMsg}
+                  />
+                </Card.Body>
+              </Card>
+              <Card className="mb-4">
+                <Card.Header>Simulation Settings</Card.Header>
+                <Card.Body>
+                  <ButtonToolbar className="gap-2">
+                    <ButtonGroup>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={this.handleResetButtonClick}
+                      >
+                        <i className="bi bi-x-circle" /> Reset Simulation
+                      </Button>
+                    </ButtonGroup>
+                    <ButtonGroup>
+                      <StartButton
+                        running={this.state.isRunning}
+                        onClick={this.handleStartButtonClick}
+                      />
+                    </ButtonGroup>
+                  </ButtonToolbar>
+                </Card.Body>
+              </Card>
             </Col>
           </Row>
-        </Grid>
+        </Container>
       </div>
     );
   }

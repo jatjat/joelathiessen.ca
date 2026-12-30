@@ -1,9 +1,9 @@
 import React from "react";
-import { Button, Glyphicon } from "react-bootstrap";
+import { Button } from "react-bootstrap";
 
 type Props = {
   running: boolean;
-  onClick: (event: React.MouseEvent<Button>) => void;
+  onClick: (event: React.MouseEvent) => void;
 };
 
 type State = {};
@@ -17,14 +17,14 @@ export class StartButton extends React.Component<Props, State> {
     var button;
     if (this.props.running) {
       button = (
-        <Button bsStyle="warning" onClick={this.props.onClick}>
-          <Glyphicon glyph="pause" /> Pause
+        <Button size="sm" variant="warning" onClick={this.props.onClick}>
+          <i className="bi bi-pause-fill" /> Pause
         </Button>
       );
     } else {
       button = (
-        <Button bsStyle="success" onClick={this.props.onClick}>
-          <Glyphicon glyph="play" /> Start
+        <Button size="sm" variant="success" onClick={this.props.onClick}>
+          <i className="bi bi-play-fill" /> Start
         </Button>
       );
     }

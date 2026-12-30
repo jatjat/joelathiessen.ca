@@ -1,7 +1,7 @@
 import { EventEmitter, once } from "events";
 import { createServer } from "http";
 import { AddressInfo } from "net";
-import WebSocket from "ws";
+import WebSocket, { WebSocketServer } from "ws";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import mediateClientSocketWithKaly2 from "../src/mediator";
 
@@ -19,7 +19,7 @@ class Page extends EventEmitter {
   }
 }
 
-let kaly2: WebSocket.Server;
+let kaly2: WebSocketServer;
 let page: Page;
 
 beforeEach(async () => {
@@ -27,7 +27,7 @@ beforeEach(async () => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   const server = createServer().listen(0);
   await once(server, "listening");
-  kaly2 = new WebSocket.Server({ server });
+  kaly2 = new WebSocketServer({ server });
   vi.stubEnv("WS_ADDR", `ws://127.0.0.1:${(server.address() as AddressInfo).port}`);
   page = new Page();
 });
@@ -65,7 +65,7 @@ test("only valid messages reach kaly2", async () => {
   page.says(settings);
 
   await vi.waitFor(() => expect(received).toHaveBeenCalled());
-  expect(received.mock.calls).toEqual([[JSON.stringify(settings)]]);
+  expect(received.mock.calls.map(([data]) => data.toString())).toEqual([JSON.stringify(settings)]);
 });
 
 test("nothing is sent once kaly2 is gone", async () => {

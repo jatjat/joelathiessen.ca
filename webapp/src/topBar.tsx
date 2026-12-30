@@ -1,40 +1,30 @@
 import React from "react";
-import { Navbar, Nav, NavItem } from "react-bootstrap";
-import { LinkContainer } from "react-router-bootstrap";
+import { Container, Navbar, Nav } from "react-bootstrap";
+import { NavLink } from "react-router";
 
 export class TopBar extends React.Component {
   render() {
     return (
-      <Navbar>
-        <Navbar.Header>
-          <Navbar.Brand>
-            <div>
-              <a href="#" className="topText">
-                Joel Thiessen's Website
-              </a>
-            </div>
-          </Navbar.Brand>
+      <Navbar expand="md" className="mb-4 border-bottom bg-body-tertiary">
+        <Container>
+          <Navbar.Brand href="#">Joel Thiessen's Website</Navbar.Brand>
           <Navbar.Toggle />
-        </Navbar.Header>
-        <Navbar.Collapse>
-          <Nav>
-            <LinkContainer to={"/robots"}>
-              <NavItem eventKey={2}>FastSLAM Demo</NavItem>
-            </LinkContainer>
-            <LinkContainer to={"/resume"}>
-              <NavItem eventKey={2} href="#">
+          <Navbar.Collapse>
+            <Nav className="me-auto">
+              <Nav.Link as={NavLink} to="/robots">
+                FastSLAM Demo
+              </Nav.Link>
+              <Nav.Link as={NavLink} to="/resume">
                 Resume
-              </NavItem>
-            </LinkContainer>
-          </Nav>
-          <Nav pullRight>
-            <LinkContainer to={"/about"}>
-              <NavItem eventKey={2} href="#">
+              </Nav.Link>
+            </Nav>
+            <Nav>
+              <Nav.Link as={NavLink} to="/about">
                 About
-              </NavItem>
-            </LinkContainer>
-          </Nav>
-        </Navbar.Collapse>
+              </Nav.Link>
+            </Nav>
+          </Navbar.Collapse>
+        </Container>
       </Navbar>
     );
   }

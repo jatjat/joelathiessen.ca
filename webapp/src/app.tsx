@@ -1,7 +1,7 @@
 import React from "react";
 import { TopBar } from "./topBar";
 
-export class App extends React.Component {
+export class App extends React.Component<React.PropsWithChildren> {
   render() {
     return (
       <div>

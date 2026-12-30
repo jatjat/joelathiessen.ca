@@ -1,12 +1,12 @@
-import pdfjs from "../src/pdfViewer/pdfjs";
+import { getDocument } from "../src/pdfViewer/pdfjs";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import IO from "socket.io-client";
+import { io } from "socket.io-client";
 
-vi.mock("socket.io-client", () => ({ __esModule: true, default: vi.fn(() => ({ on: vi.fn(), disconnect: vi.fn() })) }));
+vi.mock("socket.io-client", () => ({ io: vi.fn(() => ({ on: vi.fn(), disconnect: vi.fn() })) }));
+vi.mock("../src/pdfViewer/pdfjs", () => ({ getDocument: vi.fn(() => ({ promise: new Promise(() => {}) })) }));
 
 beforeAll(async () => {
-  vi.spyOn(pdfjs, "getDocument").mockReturnValue(new Promise(() => {}));
   document.body.innerHTML = '<div id="app"></div>';
   await import("../src/root");
 });
@@ -22,14 +22,14 @@ test("the front page's button opens the robot demo", async () => {
   await page.getByText("Show me!").click();
 
   await expect.element(page.getByText("Reset Simulation")).toBeVisible();
-  expect(IO).toHaveBeenCalledWith("/", expect.anything());
+  expect(io).toHaveBeenCalledWith("/", expect.anything());
 });
 
 test("the top bar opens the resume", async () => {
   await topBar("Resume").click();
 
   await expect.element(page.getByRole("link", { name: "(direct link)" })).toHaveAttribute("download", "JoelThiessenResume.pdf");
-  expect(pdfjs.getDocument).toHaveBeenCalledWith(expect.stringMatching(/\/public\/res\.pdf$/));
+  expect(getDocument).toHaveBeenCalledWith({ url: expect.stringMatching(/\/public\/res\.pdf$/) });
 });
 
 test("the top bar opens the about page", async () => {
