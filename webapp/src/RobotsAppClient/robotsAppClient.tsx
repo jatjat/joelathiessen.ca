@@ -1,5 +1,13 @@
 import React from "react";
 import {
+  Client,
+  Code,
+  ConnectError,
+  Transport,
+  createClient
+} from "@connectrpc/connect";
+import { createGrpcWebTransport } from "@connectrpc/connect-web";
+import {
   Button,
   ButtonGroup,
   ButtonToolbar,
@@ -9,26 +17,35 @@ import {
   Row,
   Col
 } from "react-bootstrap";
-import { io } from "socket.io-client";
+import { SessionService } from "../gen/SessionService_pb";
 import { CtrlForm } from "./ctrlForm";
 import { RMap } from "./rMap";
 import { StartButton } from "./startButton";
-import { robotSessionSettingsState } from "../util";
 import "../../css/robotApp.css";
 
-type Props = { namespace: string };
+const MIN_RECONNECT_WAIT_MS = 1000;
+const MAX_RECONNECT_WAIT_MS = 30000;
+
+type Props = { transport: Transport };
 type State = {
   connected: string;
   showHelpModal: boolean;
-  isRunning: true;
+  isRunning: boolean;
   resetting: boolean;
-  sessionID?: number;
 };
 
 export class RobotsApp extends React.Component<Props, State> {
+  static defaultProps = {
+    transport: createGrpcWebTransport({
+      // Relative to the page, so it also works under a path prefix
+      baseUrl: new URL(".", document.baseURI).href
+    })
+  };
+
   private handleMapData: Function = null;
-  private history = [];
-  private io = null;
+  private kaly2: Client<typeof SessionService> = null;
+  private subscription: AbortController = null;
+  private robotSessionId: bigint = null;
 
   constructor(props) {
     super(props);
@@ -48,72 +65,94 @@ export class RobotsApp extends React.Component<Props, State> {
 
     this.onCtrlMsg = this.onCtrlMsg.bind(this);
 
-    this.io = io(this.props.namespace, {
-      // Relative to the page, so it also works under a path prefix
-      path: location.pathname.replace(/[^/]*$/, "") + "socket.io"
-    });
-    this.io.on("message", data => {
-      const jsonData = JSON.parse(data);
-      this.history += jsonData;
+    this.kaly2 = createClient(SessionService, this.props.transport);
+  }
 
-      if (this.handleMapData != null) {
-        if (jsonData.msgType == "slamInfo" && this.state.resetting == false) {
-          this.handleMapData(jsonData.msg);
-        } else if (jsonData.msgType == "robotSessionSettings") {
-          this.setState(robotSessionSettingsState(jsonData.msg));
-        } else if (jsonData.msgType == "connectionOpen") {
-          const subscribeMsg = {
-            msgType: "robotSessionSubscribe",
-            msg: {
-              sessionID: this.state.sessionID // starts as null to request new session on first connection
+  componentDidMount() {
+    this.subscribe();
+  }
+
+  // Shows a new robot, and another one whenever the connection to it is lost
+  async subscribe() {
+    this.subscription?.abort();
+    this.subscription = new AbortController();
+    const { signal } = this.subscription;
+    let wait = MIN_RECONNECT_WAIT_MS;
+
+    while (!signal.aborted) {
+      try {
+        const responses = this.kaly2.subscribeNew({}, { signal });
+        for await (const { robotSessionId, iteration } of responses) {
+          // The last steps of a robot that was reset
+          if (signal.aborted) {
+            return;
+          }
+          if (robotSessionId != this.robotSessionId) {
+            this.robotSessionId = robotSessionId;
+            wait = MIN_RECONNECT_WAIT_MS;
+            this.setState({ connected: "connected", resetting: false });
+            console.log("connected");
+            // New robots start driving by themselves
+            if (!this.state.isRunning) {
+              this.changeRobot(this.modifySessionSettings(false));
             }
-          };
-          this.io.emit("message", subscribeMsg);
-        } else if (
-          jsonData.msgType == "robotSessionSubscribe" &&
-          jsonData.msg.success
-        ) {
-          this.setState({
-            sessionID: jsonData.msg.sessionID
-          });
-          const startMsg = {
-            msgType: "robotSessionSettings",
-            msg: {
-              sessionID: jsonData.msg.sessionID,
-              shouldRun: true,
-              shouldReset: false
-            }
-          };
-          this.io.emit("message", startMsg);
+          }
+          // There's none in the messages that only keep the connection open
+          if (iteration) {
+            this.handleMapData(iteration);
+          }
+        }
+      } catch (error) {
+        if (!signal.aborted) {
+          console.log(error);
         }
       }
-    });
 
-    this.io.on("connect", () => {
-      this.setState({
-        connected: "connected"
-      });
-      console.log("connected");
-    });
+      if (!signal.aborted) {
+        this.setState({ connected: "disconnected", resetting: true });
+        console.log("disconnected");
+        await new Promise(resolve => setTimeout(resolve, wait));
+        wait = Math.min(2 * wait, MAX_RECONNECT_WAIT_MS);
+      }
+    }
+  }
 
-    this.io.on("disconnect", () => {
-      this.setState({
-        connected: "disconnected"
-      });
-      console.log("disconnected");
-    });
-
-    this.io.on("connect_error", error => {
-      this.setState({
-        connected: "failed"
-      });
-      console.log(error);
+  modifySessionSettings(shouldRun: boolean) {
+    return this.kaly2.modifySessionSettings({
+      robotSessionId: this.robotSessionId,
+      shouldRun
     });
   }
 
-  onCtrlMsg(applyMsg) {
-    applyMsg.msg.sessionID = this.state.sessionID;
-    this.io.emit("message", applyMsg);
+  // Whether the robot could be changed
+  async changeRobot(change: Promise<unknown>) {
+    try {
+      await change;
+      return true;
+    } catch (error) {
+      console.log(error);
+      // The website's server that knew this robot was replaced, for example by a newer version
+      if (ConnectError.from(error).code == Code.NotFound) {
+        this.reset();
+      }
+      return false;
+    }
+  }
+
+  reset() {
+    this.setState({
+      resetting: true
+    });
+    this.subscribe();
+  }
+
+  onCtrlMsg(slamSettings) {
+    this.changeRobot(
+      this.kaly2.modifySlamSettings({
+        robotSessionId: this.robotSessionId,
+        ...slamSettings
+      })
+    );
   }
 
   setHandleMapData(handleMapData) {
@@ -121,7 +160,7 @@ export class RobotsApp extends React.Component<Props, State> {
   }
 
   componentWillUnmount() {
-    this.io.disconnect();
+    this.subscription.abort();
   }
 
   openHelpModal() {
@@ -136,34 +175,18 @@ export class RobotsApp extends React.Component<Props, State> {
     });
   }
 
-  handleStartButtonClick() {
+  async handleStartButtonClick() {
     if (this.state.connected == "connected") {
-      const startMsg = {
-        msgType: "robotSessionSettings",
-        msg: {
-          sessionID: this.state.sessionID,
-          shouldRun: !this.state.isRunning,
-          shouldReset: false
-        }
-      };
-      this.io.emit("message", startMsg);
+      const shouldRun = !this.state.isRunning;
+      if (await this.changeRobot(this.modifySessionSettings(shouldRun))) {
+        this.setState({ isRunning: shouldRun });
+      }
     }
   }
 
   handleResetButtonClick() {
     if (this.state.connected == "connected") {
-      const resetMsg = {
-        msgType: "robotSessionSettings",
-        msg: {
-          sessionID: this.state.sessionID,
-          shouldRun: this.state.isRunning,
-          shouldReset: true
-        }
-      };
-      this.setState({
-        resetting: true
-      });
-      this.io.emit("message", resetMsg);
+      this.reset();
     }
   }
 
