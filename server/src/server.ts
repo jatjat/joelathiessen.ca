@@ -1,3 +1,5 @@
+import http from "http";
+import http2 from "http2";
 import { AddressInfo } from "net";
 import path from "path";
 import express from "express";
@@ -11,6 +13,9 @@ import mediatePagesWithKaly2 from "./mediator";
 const DEFAULT_PORT = 3000;
 // When set, only requests carrying this key (added by the Cloudflare Worker) get through
 const SITE_KEY = process.env.SITE_KEY;
+// Cloud Run only tells the server that a page was closed when they speak HTTP/2. Browsers only speak
+// it with https, so without Cloud Run in between it's HTTP/1
+const HTTP2 = process.env.HTTP2 === "true";
 
 run();
 
@@ -58,7 +63,13 @@ function run() {
     })
   );
 
-  const server = app.listen(process.env.PORT || DEFAULT_PORT, () => {
+  if (HTTP2) {
+    // Express expects HTTP/1 requests unless it's told otherwise
+    Object.setPrototypeOf(express.request, http2.Http2ServerRequest.prototype);
+    Object.setPrototypeOf(express.response, http2.Http2ServerResponse.prototype);
+  }
+  const server = HTTP2 ? http2.createServer(app as any) : http.createServer(app);
+  server.listen(process.env.PORT || DEFAULT_PORT, () => {
     console.log("Express server listening on port " + (server.address() as AddressInfo).port);
   });
 }
