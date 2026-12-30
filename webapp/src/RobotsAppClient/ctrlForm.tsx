@@ -72,15 +72,11 @@ export class CtrlForm extends React.Component<Props, State> {
         sAngVar = parseFloat(this.state.sensorAngVar);
       }
 
-      const applyMsg = {
-        msgType: "slamSettings",
-        msg: {
-          numParticles: nParticles,
-          sensorDistVar: sDistVar,
-          sensorAngVar: sAngVar
-        }
-      };
-      this.props.onCtrlMsg(applyMsg);
+      this.props.onCtrlMsg({
+        numParticles: nParticles,
+        sensorDistVar: sDistVar,
+        sensorAngVar: sAngVar
+      });
     }
   }
 

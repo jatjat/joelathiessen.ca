@@ -4,9 +4,9 @@ import express from "express";
 import compression from "compression";
 import expressSession from "express-session";
 import sessionFileStore from "session-file-store";
-import { Server, Socket } from "socket.io";
+import { expressConnectMiddleware } from "@connectrpc/connect-express";
 
-import mediateClientSocketWithKaly2 from "./mediator";
+import mediatePagesWithKaly2 from "./mediator";
 
 const DEFAULT_PORT = 3000;
 // When set, only requests carrying this key (added by the Cloudflare Worker) get through
@@ -22,7 +22,8 @@ function run() {
       path: __dirname + "/tmp/sessions"
     }),
     secret: process.env.SES_SECRET || "devSecret",
-    saveUninitialized: true,
+    // Nothing uses sessions yet. Visitors only get one, and its cookie, once something is stored in it
+    saveUninitialized: false,
     resave: true
   });
 
@@ -45,25 +46,23 @@ function run() {
   app.use("/public", express.static(path.join(__dirname, "../public/")));
   app.use("/", express.static(path.join(__dirname, "../dist/")));
 
+  app.use(session);
+  app.use(
+    expressConnectMiddleware({
+      routes: mediatePagesWithKaly2(process.env.KALY2_SERVICE_NAME),
+      // Browsers can only speak gRPC-Web. Connect is another protocol of the same library
+      connect: false,
+      grpc: false,
+      // A page's messages are much smaller. This also counts for compressed ones, once they're unpacked
+      readMaxBytes: 1024
+    })
+  );
+
   const server = app.listen(process.env.PORT || DEFAULT_PORT, () => {
     console.log("Express server listening on port " + (server.address() as AddressInfo).port);
   });
-
-  const io = new Server(server, {
-    // Pages that were open before the site moved to socket.io 4 can still connect
-    allowEIO3: true,
-    allowRequest: (req, callback) => {
-      callback(null, !SITE_KEY || req.headers["x-site-key"] === SITE_KEY);
-    }
-  });
-  io.use((socket, next) => session(socket.request as express.Request, {} as express.Response, next as express.NextFunction));
-  io.on("connection", onClientConnection);
 }
 
 function shouldCompress(req: express.Request, res: express.Response): boolean {
   return req.headers["x-no-compression"] ? false : compression.filter(req, res);
-}
-
-function onClientConnection(clientSocket: Socket) {
-  mediateClientSocketWithKaly2(clientSocket, process.env.KALY2_SERVICE_NAME);
 }

@@ -2,7 +2,9 @@
 //   npm ci && npm test                        starts the site and kaly2 here first
 //   SITE_URL=https://joelathiessen.ca/ npm test
 import { existsSync } from "node:fs";
+import { fromBinary } from "@bufbuild/protobuf";
 import { expect, test } from "@playwright/test";
+import { ModifySlamSettingsRequestSchema } from "../server/src/gen/SessionService_pb.ts";
 
 let errors;
 
@@ -116,7 +118,9 @@ test("Reset clears the map and starts a new robot", async ({ page }) => {
 
 test("the settings are checked, sent to kaly2, and the robot keeps driving", async ({ page }) => {
   const sent = [];
-  page.on("websocket", (socket) => socket.on("framesent", ({ payload }) => sent.push(String(payload))));
+  page.on("request", (request) => {
+    if (request.url().endsWith("SessionService/ModifySlamSettings")) sent.push(request.postDataBuffer());
+  });
   await openDemo(page);
   const particles = page.getByLabel("Number of Particles");
 
@@ -125,15 +129,16 @@ test("the settings are checked, sent to kaly2, and the robot keeps driving", asy
   await particles.fill("lots");
   await expect(page.getByText("A valid integer is required")).toBeVisible();
   await page.getByRole("button", { name: "Apply" }).click();
-  expect(sent.filter((s) => s.includes("slamSettings")), "wrong settings aren't sent").toEqual([]);
+  expect(sent, "wrong settings aren't sent").toEqual([]);
 
   await particles.fill("30");
   await page.getByLabel("Hypothetical sensor distance variance").fill("0.4");
   await page.getByRole("button", { name: "Apply" }).click();
-  await expect.poll(() => sent.filter((s) => s.includes("slamSettings")).length).toBe(1);
-  const settings = sent.find((s) => s.includes("slamSettings"));
-  expect(settings).toContain('"numParticles":30');
-  expect(settings).toContain('"sensorDistVar":0.4');
+  await expect.poll(() => sent).toHaveLength(1);
+  // The message comes after the 5 bytes that every gRPC message starts with
+  const settings = fromBinary(ModifySlamSettingsRequestSchema, sent[0].subarray(5));
+  expect(settings.numParticles).toBe(30);
+  expect(settings.sensorDistVar).toBeCloseTo(0.4);
   await robotDrives(page, "the robot drives with the new settings");
 });
 

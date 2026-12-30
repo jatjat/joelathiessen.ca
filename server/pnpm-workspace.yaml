@@ -1,3 +1,0 @@
-# Packages that may run a script when they're installed. uws is an optional part of socket.io
-allowBuilds:
-  uws: false

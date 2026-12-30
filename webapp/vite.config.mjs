@@ -10,8 +10,6 @@ function assetName({ names: [name] }) {
 export default defineConfig({
   // Previews of the site are in a folder, /share/website/<branch>/
   base: "./",
-  // The old socket.io client expects Node's name for it
-  define: { global: "globalThis" },
   build: {
     rolldownOptions: {
       // React's libraries mark nearly every file with "use client", which means nothing here
@@ -30,7 +28,7 @@ export default defineConfig({
     proxy: {
       "/img": "http://localhost:3000",
       "/public": "http://localhost:3000",
-      "/socket.io": { target: "http://localhost:3000", ws: true }
+      "/ca.joelathiessen.kaly2.proto.SessionService": "http://localhost:3000"
     }
   }
 });
