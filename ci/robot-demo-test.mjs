@@ -1,86 +1,82 @@
-// End-to-end test: talk to the website like the browser does (socket.io v2 over a raw
-// WebSocket), start a robot, change its SLAM settings and check it keeps running.
-// The base can include a path prefix, e.g. wss://example.com/share/website/my-branch
-const base = process.argv[2] || "ws://localhost:3000";
-const headers = {};
-if (process.env.SITE_KEY) headers["x-site-key"] = process.env.SITE_KEY;
-if (process.env.COOKIE) headers["cookie"] = process.env.COOKIE;
-const ws = new WebSocket(`${base}/socket.io/?EIO=3&transport=websocket`, { headers });
-const send = (m) => ws.send("42" + JSON.stringify(["message", m]));
+// End-to-end test: talk to the website like the page does, start a robot, change its SLAM settings
+// and check it keeps running. Needs npm ci in the top folder.
+// The address can include a path prefix, e.g. https://example.com/share/website/my-branch
+import { createClient } from "@connectrpc/connect";
+import { createGrpcWebTransport } from "@connectrpc/connect-node";
+import { SessionService } from "../server/src/gen/SessionService_pb.ts";
+
+const baseUrl = process.argv[2] || "http://localhost:3000";
+const headers = new Headers();
+if (process.env.SITE_KEY) headers.set("x-site-key", process.env.SITE_KEY);
+if (process.env.COOKIE) headers.set("cookie", process.env.COOKIE);
+const website = createClient(SessionService, createGrpcWebTransport({ baseUrl, httpVersion: "1.1" }));
 
 let failed = false;
 const check = (ok, what) => {
   console.log(`${ok ? "PASS" : "FAIL"}: ${what}`);
   if (!ok) failed = true;
 };
+const seconds = (number) => new Promise((resolve) => setTimeout(resolve, number * 1000));
 setTimeout(() => {
   check(false, "the test finished within 90 s");
   process.exit(1);
 }, 90000);
 
-let sessionID = null;
-let slamInfos = 0;
-let truePose = null;
-let oldWayTimer = null;
+let robotSessionId;
+let steps = 0;
+let truePose;
 
-ws.onmessage = async (e) => {
-  const d = String(e.data);
-  if (d.startsWith("0")) setInterval(() => ws.send("2"), 20000); // engine.io ping
-  if (d === "40") {
-    // The page waits for kaly2 to say its connection is open before starting a robot.
-    // Without that message, start one the way the older page did, so the settings
-    // check below still runs
-    oldWayTimer = setTimeout(() => {
-      check(false, "kaly2 says the connection is open (the page waits for this to start)");
-      const start = () => send({ msgType: "robotSessionSettings", msg: { shouldRun: true, shouldReset: false } });
-      start();
-      oldWayTimer = setInterval(() => slamInfos === 0 && start(), 2000);
-    }, 10000);
-  }
-  if (!d.startsWith("42")) return;
-  const raw = JSON.parse(d.slice(2))[1];
-  const msg = typeof raw === "string" ? JSON.parse(raw) : raw;
+// Browsers send back the cookies they get. Cloud Run's makes sure that the page's other calls reach
+// the server that has its robot
+function onHeader(answer) {
+  const cookies = answer.getSetCookie().map((cookie) => cookie.split(";")[0]);
+  if (cookies.length) headers.append("cookie", cookies.join("; "));
+}
 
-  if (msg.msgType === "connectionOpen") {
-    clearTimeout(oldWayTimer);
-    check(true, "kaly2 says the connection is open");
-    // The page has no session ID yet, so it sends none, which asks kaly2 for a new robot
-    send({ msgType: "robotSessionSubscribe", msg: {} });
-  } else if (msg.msgType === "robotSessionSubscribe" && msg.msg.success) {
-    sessionID = msg.msg.sessionID;
-    // Like the page, whose first start still has no session ID (it reads it before setState applies)
-    send({ msgType: "robotSessionSettings", msg: { shouldRun: true, shouldReset: false } });
-  } else if (msg.msgType === "slamInfo" && (truePose = msg.msg.truePose) && ++slamInfos === 1) {
-    check(true, "the robot starts and its SLAM data arrives");
-    const firstAt = Date.now();
-    const start = truePose;
-    setTimeout(() => {
-      const moved = Math.hypot(truePose.x - start.x, truePose.y - start.y);
-      check(moved >= 10, `the robot travels at least 10 units in 5 s (${moved.toFixed(1)})`);
-    }, 5000);
-    // The demo should move smoothly, faster than the old demo's 30 steps a second. Measure
-    // for 20 s, since Cloud Run gives a new instance extra CPU for only its first few seconds
-    setTimeout(() => {
-      const perSecond = (slamInfos - 1) / ((Date.now() - firstAt) / 1000);
-      check(perSecond > 30, `the robot takes more than 30 steps a second for 20 s (${perSecond.toFixed(1)} a second)`);
-    }, 20000);
-    // What the page sends when Apply is pressed with the form's defaults, after measuring speed
-    await new Promise((r) => setTimeout(r, 20100));
-    const settings = { numParticles: 20, sensorDistVar: 0.5, sensorAngVar: 0.01 };
-    if (sessionID !== null) settings.sessionID = sessionID;
-    send({ msgType: "slamSettings", msg: settings });
-    // Allow up to 20 s for the next step
-    const before = slamInfos;
-    const appliedAt = Date.now();
-    const waitForNext = setInterval(() => {
-      const waited = (Date.now() - appliedAt) / 1000;
-      if (slamInfos > before || waited > 20) {
-        clearInterval(waitForNext);
-        check(slamInfos > before, `the robot keeps running after its SLAM settings change (next step after ${waited.toFixed(1)} s)`);
-        process.exit(failed ? 1 : 0);
-      }
-    }, 100);
+async function watchRobot() {
+  for await (const step of website.subscribeNew({}, { headers, onHeader })) {
+    if (!step.iteration) continue;
+    ({ robotSessionId } = step);
+    ({ truePose } = step.iteration);
+    steps++;
   }
-};
-ws.onerror = (e) => console.log("websocket error:", e.message);
-ws.onclose = () => console.log("websocket closed");
+  throw new Error("the robot's stream ended");
+}
+watchRobot().catch((error) => {
+  check(false, `the robot's stream stays open (${error.message})`);
+  process.exit(1);
+});
+
+async function nextStep() {
+  const before = steps;
+  while (steps === before) await seconds(0.05);
+}
+
+await nextStep();
+check(true, "the robot starts and its SLAM data arrives");
+const firstAt = Date.now();
+const start = truePose;
+
+await seconds(5);
+const moved = Math.hypot(truePose.x - start.x, truePose.y - start.y);
+check(moved >= 10, `the robot travels at least 10 units in 5 s (${moved.toFixed(1)})`);
+
+// The demo should move smoothly, faster than the old demo's 30 steps a second. Measure
+// for 20 s, since Cloud Run gives a new instance extra CPU for only its first few seconds
+await seconds(15);
+const perSecond = (steps - 1) / ((Date.now() - firstAt) / 1000);
+check(perSecond > 30, `the robot takes more than 30 steps a second for 20 s (${perSecond.toFixed(1)} a second)`);
+
+// What the page sends when Apply is pressed with the form's defaults
+const appliedAt = Date.now();
+await website.modifySlamSettings({ robotSessionId, numParticles: 20, sensorDistVar: 0.5, sensorAngVar: 0.01 }, { headers });
+await Promise.race([nextStep(), seconds(20)]);
+const waited = (Date.now() - appliedAt) / 1000;
+check(waited < 20, `the robot keeps running after its SLAM settings change (next step after ${waited.toFixed(1)} s)`);
+
+await website.modifySessionSettings({ robotSessionId, shouldRun: false }, { headers });
+await seconds(1);
+const paused = steps;
+await seconds(2);
+check(steps === paused, "the robot stops when it's paused");
+process.exit(failed ? 1 : 0);

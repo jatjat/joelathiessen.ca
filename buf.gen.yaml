@@ -1,0 +1,11 @@
+# npm run generate makes the code for kaly2's API. proto/SessionService.proto is a copy of kaly2's
+version: v2
+inputs:
+  - directory: proto
+plugins:
+  - local: protoc-gen-es
+    out: server/src/gen
+    opt: target=ts
+  - local: protoc-gen-es
+    out: webapp/src/gen
+    opt: target=ts
