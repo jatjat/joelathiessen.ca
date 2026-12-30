@@ -8,9 +8,16 @@ import { ModifySlamSettingsRequestSchema } from "../server/src/gen/SessionServic
 
 let errors;
 
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  // A preview refuses requests without the site key, so this adds the key to every request to the
+  // tested site. Requests to other sites stay without it, because the key is secret
+  if (process.env.SITE_KEY) {
+    await page.route(`${new URL(baseURL).origin}/**`, (route) =>
+      route.continue({ headers: { ...route.request().headers(), "x-site-key": process.env.SITE_KEY } })
+    );
+  }
 });
 
 test.afterEach(() => {
