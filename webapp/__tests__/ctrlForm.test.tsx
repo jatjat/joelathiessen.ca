@@ -52,7 +52,7 @@ test("empty fields apply the defaults", async () => {
   const { onCtrlMsg } = open();
   await page.getByRole("button", { name: "Apply" }).click();
 
-  expect(onCtrlMsg).toHaveBeenCalledWith({ numParticles: 20, sensorDistVar: 0.5, sensorAngVar: 0.01 });
+  expect(onCtrlMsg).toHaveBeenCalledWith({ numParticles: 20, sensorDistVar: 1, sensorAngVar: 0.01 });
 });
 
 test("filled in fields are applied", async () => {

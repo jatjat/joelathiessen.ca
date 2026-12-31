@@ -17,7 +17,7 @@ type State = {
 export class CtrlForm extends React.Component<Props, State> {
   private MAX_PARTICLES = 100;
   private DEFAULT_NUM_PARTICLES = 20;
-  private DEFAULT_DIST_VAR = 0.5;
+  private DEFAULT_DIST_VAR = 1;
   private DEFAULT_ANG_VAR = 0.01;
 
   constructor(props) {

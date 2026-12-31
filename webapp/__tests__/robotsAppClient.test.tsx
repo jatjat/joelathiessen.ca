@@ -170,7 +170,7 @@ test("applied settings name the robot", async () => {
   expect(changes[0]).toEqual({
     robotSessionId: 1n,
     numParticles: 20,
-    sensorDistVar: 0.5,
+    sensorDistVar: 1,
     sensorAngVar: expect.closeTo(0.01)
   });
 });
