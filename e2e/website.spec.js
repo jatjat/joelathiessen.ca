@@ -6,6 +6,9 @@ import { fromBinary } from "@bufbuild/protobuf";
 import { expect, test } from "@playwright/test";
 import { ModifySlamSettingsRequestSchema } from "../server/src/gen/SessionService_pb.ts";
 
+// Like the hours on a clock
+const PARTS_OF_CIRCLE = 12;
+
 let errors;
 
 test.beforeEach(async ({ page, baseURL }) => {
@@ -24,11 +27,13 @@ test.afterEach(() => {
   expect(errors, "errors on the page").toEqual([]);
 });
 
-// The map is a canvas, so look at its pixels: how many each path has, and where the true path is
+// The map is a canvas, so look at its pixels: how many each path has, where the true path is, and in
+// how many parts of a circle around its middle it can be seen
 function paths(page) {
-  return page.evaluate(() => {
+  return page.evaluate((allParts) => {
     const canvas = document.querySelector(".map canvas");
-    const seen = { fastSLAM: 0, odometry: 0, truth: 0, left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    const seen = { fastSLAM: 0, odometry: 0, truth: 0, partsOfCircle: 0, left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    const truePath = [];
     if (!canvas || !canvas.width) return seen;
     const at = canvas.getBoundingClientRect();
     const scale = canvas.width / at.width;
@@ -46,10 +51,14 @@ function paths(page) {
         seen.right = Math.max(seen.right, x);
         seen.top = Math.min(seen.top, y);
         seen.bottom = Math.max(seen.bottom, y);
+        truePath.push({ x, y });
       }
     }
+    const middle = { x: (seen.left + seen.right) / 2, y: (seen.top + seen.bottom) / 2 };
+    const turns = truePath.map(({ x, y }) => Math.atan2(y - middle.y, x - middle.x) / (2 * Math.PI) + 0.5);
+    seen.partsOfCircle = new Set(turns.map((turn) => Math.floor(turn * allParts) % allParts)).size;
     return seen;
-  });
+  }, PARTS_OF_CIRCLE);
 }
 
 const drawn = async (page) => {
@@ -82,20 +91,21 @@ test("the front page leads to the demo, with its icons", async ({ page }) => {
     .toBe(true);
 });
 
-test("the map shows all three paths, and the robot stays in view", async ({ page }) => {
+test("the map shows all three paths, and the robot's whole circle is in view", async ({ page }) => {
   await openDemo(page);
   await expect.poll(async () => (await paths(page)).fastSLAM, { message: "FastSLAM's path" }).toBeGreaterThan(0);
   await expect.poll(async () => (await paths(page)).odometry, { message: "the odometry's path" }).toBeGreaterThan(0);
   await expect.poll(async () => (await paths(page)).truth, { message: "the true path" }).toBeGreaterThan(0);
 
-  // Long enough to drive a good part of its circle
-  await page.waitForTimeout(20000);
+  await expect.poll(async () => (await paths(page)).partsOfCircle, { message: "the true path goes all the way round" }).toBe(PARTS_OF_CIRCLE);
   const map = await page.locator(".map").boundingBox();
   const { left, right, top, bottom } = await paths(page);
   expect(left).toBeGreaterThan(map.x);
   expect(right).toBeLessThan(map.x + map.width);
   expect(top).toBeGreaterThan(map.y);
   expect(bottom).toBeLessThan(map.y + map.height);
+  // A robot that only turns on the spot makes a small dot
+  expect(Math.min(right - left, bottom - top), "the circle fills a good part of the map").toBeGreaterThan(map.height / 2);
 });
 
 test("Pause stops the robot, and Start carries on", async ({ page }) => {

@@ -1,14 +1,22 @@
-// End-to-end test: talk to the website like the page does, start a robot, change its SLAM settings
-// and check it keeps running. Needs npm ci in the top folder.
+// End-to-end test: talk to the website like the page does, start robots, change their SLAM settings
+// and check they keep running. Needs npm ci in the top folder.
 // The address can include a path prefix, e.g. https://example.com/share/website/my-branch
 import { Code, createClient } from "@connectrpc/connect";
 import { createGrpcWebTransport } from "@connectrpc/connect-node";
 import { SessionService } from "../server/src/gen/SessionService_pb.ts";
 
+const VISITORS_BEFORE = 10;
+const MIN_DISTANCE = 10;
+const MIN_STEPS_A_SECOND = 30;
+// Cloud Run gives a new server extra CPU for its first few seconds, so count steps after those
+const SECONDS_BEFORE_COUNTING = 5;
+const SECONDS_OF_COUNTING = 10;
+const PAUSE_SECONDS = 2;
+const MAX_SECONDS_TO_NEXT_STEP = 20;
+const MAX_SECONDS_TO_LEAVE = 10;
+const MAX_SECONDS = 90;
+
 const baseUrl = process.argv[2] || "http://localhost:3000";
-const headers = new Headers();
-if (process.env.SITE_KEY) headers.set("x-site-key", process.env.SITE_KEY);
-if (process.env.COOKIE) headers.set("cookie", process.env.COOKIE);
 const website = createClient(SessionService, createGrpcWebTransport({ baseUrl, httpVersion: "1.1" }));
 
 let failed = false;
@@ -18,92 +26,121 @@ const check = (ok, what) => {
 };
 const seconds = (number) => new Promise((resolve) => setTimeout(resolve, number * 1000));
 setTimeout(() => {
-  check(false, "the test finished within 90 s");
+  check(false, `the test finished within ${MAX_SECONDS} s`);
   process.exit(1);
-}, 90000);
+}, MAX_SECONDS * 1000);
 
-// Ten visitors come and go first. If their robots kept running, the next one would be slow
-for (let visitor = 1; visitor <= 10; visitor++) {
-  const page = new AbortController();
+// A page with its robot
+class Page {
+  steps = 0;
+  headers = new Headers();
+  leaving = new AbortController();
+
+  constructor() {
+    if (process.env.SITE_KEY) this.headers.set("x-site-key", process.env.SITE_KEY);
+    if (process.env.COOKIE) this.headers.set("cookie", process.env.COOKIE);
+  }
+
+  // Browsers send back the cookies they get. Cloud Run's makes sure that the page's other calls
+  // reach the server that has its robot
+  keepCookies(answer) {
+    const cookies = answer.getSetCookie().map((cookie) => cookie.split(";")[0]);
+    if (cookies.length) this.headers.append("cookie", cookies.join("; "));
+  }
+
+  async open() {
+    this.watchRobot().catch((error) => {
+      if (this.leaving.signal.aborted) return;
+      check(false, `the robot's stream stays open (${error.message})`);
+      process.exit(1);
+    });
+    await this.nextStep();
+  }
+
+  async watchRobot() {
+    const options = { headers: this.headers, onHeader: (answer) => this.keepCookies(answer), signal: this.leaving.signal };
+    for await (const step of website.subscribeNew({}, options)) {
+      if (!step.iteration) continue;
+      this.robotSessionId = step.robotSessionId;
+      this.truePose = step.iteration.truePose;
+      this.steps++;
+    }
+    throw new Error("the robot's stream ended");
+  }
+
+  async nextStep() {
+    const before = this.steps;
+    while (this.steps === before) await seconds(0.05);
+  }
+
+  changeSettings(settings) {
+    return website.modifySlamSettings({ robotSessionId: this.robotSessionId, ...settings }, { headers: this.headers });
+  }
+
+  setRunning(shouldRun) {
+    return website.modifySessionSettings({ robotSessionId: this.robotSessionId, shouldRun }, { headers: this.headers });
+  }
+}
+
+// The demo should move smoothly, faster than the old demo's 30 steps a second
+async function robotDrivesFast() {
+  const page = new Page();
+  await page.open();
+  check(true, "the robot starts and its SLAM data arrives");
+  const start = page.truePose;
+  await seconds(SECONDS_BEFORE_COUNTING);
+  const moved = Math.hypot(page.truePose.x - start.x, page.truePose.y - start.y);
+  check(moved >= MIN_DISTANCE, `the robot travels at least ${MIN_DISTANCE} units in ${SECONDS_BEFORE_COUNTING} s (${moved.toFixed(1)})`);
+
+  const stepsBefore = page.steps;
+  const countingSince = Date.now();
+  await seconds(SECONDS_OF_COUNTING);
+  const perSecond = (page.steps - stepsBefore) / ((Date.now() - countingSince) / 1000);
+  check(perSecond > MIN_STEPS_A_SECOND, `the robot takes more than ${MIN_STEPS_A_SECOND} steps a second for ${SECONDS_OF_COUNTING} s (${perSecond.toFixed(1)} a second)`);
+  page.leaving.abort();
+}
+
+// What the page's buttons and settings form do
+async function robotDoesAsItsTold() {
+  const page = new Page();
+  await page.open();
+
+  // What the page sends when Apply is pressed with the form's defaults
+  const appliedAt = Date.now();
+  await page.changeSettings({ numParticles: 20, sensorDistVar: 0.5, sensorAngVar: 0.01 });
+  await Promise.race([page.nextStep(), seconds(MAX_SECONDS_TO_NEXT_STEP)]);
+  const waited = (Date.now() - appliedAt) / 1000;
+  check(waited < MAX_SECONDS_TO_NEXT_STEP, `the robot keeps running after its SLAM settings change (next step after ${waited.toFixed(1)} s)`);
+
+  await page.setRunning(false);
+  await seconds(1);
+  const paused = page.steps;
+  await seconds(PAUSE_SECONDS);
+  check(page.steps === paused, "the robot stops when it's paused");
+
+  // Otherwise it keeps running, and after a few visitors kaly2 has no time left for the next one
+  await page.setRunning(true);
+  await page.nextStep();
+  page.leaving.abort();
+  const leftAt = Date.now();
+  let robotGone = false;
+  while (!robotGone && Date.now() - leftAt < MAX_SECONDS_TO_LEAVE * 1000) {
+    await seconds(0.5);
+    robotGone = await page.setRunning(true).then(() => false, (error) => error.code === Code.NotFound);
+  }
+  check(robotGone, `the robot is gone within ${MAX_SECONDS_TO_LEAVE} s after its page is closed (${((Date.now() - leftAt) / 1000).toFixed(1)} s)`);
+}
+
+// Ten visitors come and go first. If their robots kept running, the next ones would be slow
+for (let visitor = 1; visitor <= VISITORS_BEFORE; visitor++) {
+  const page = new Page();
   try {
-    for await (const step of website.subscribeNew({}, { headers, signal: page.signal })) {
-      if (step.iteration) page.abort();
+    for await (const step of website.subscribeNew({}, { headers: page.headers, signal: page.leaving.signal })) {
+      if (step.iteration) page.leaving.abort();
     }
   } catch (error) {
-    if (!page.signal.aborted) throw error;
+    if (!page.leaving.signal.aborted) throw error;
   }
 }
-
-const leaving = new AbortController();
-let robotSessionId;
-let steps = 0;
-let truePose;
-
-// Browsers send back the cookies they get. Cloud Run's makes sure that the page's other calls reach
-// the server that has its robot
-function onHeader(answer) {
-  const cookies = answer.getSetCookie().map((cookie) => cookie.split(";")[0]);
-  if (cookies.length) headers.append("cookie", cookies.join("; "));
-}
-
-async function watchRobot() {
-  for await (const step of website.subscribeNew({}, { headers, onHeader, signal: leaving.signal })) {
-    if (!step.iteration) continue;
-    ({ robotSessionId } = step);
-    ({ truePose } = step.iteration);
-    steps++;
-  }
-  throw new Error("the robot's stream ended");
-}
-watchRobot().catch((error) => {
-  if (leaving.signal.aborted) return;
-  check(false, `the robot's stream stays open (${error.message})`);
-  process.exit(1);
-});
-
-async function nextStep() {
-  const before = steps;
-  while (steps === before) await seconds(0.05);
-}
-
-await nextStep();
-check(true, "the robot starts and its SLAM data arrives");
-const firstAt = Date.now();
-const start = truePose;
-
-await seconds(5);
-const moved = Math.hypot(truePose.x - start.x, truePose.y - start.y);
-check(moved >= 10, `the robot travels at least 10 units in 5 s (${moved.toFixed(1)})`);
-
-// The demo should move smoothly, faster than the old demo's 30 steps a second. Measure
-// for 20 s, since Cloud Run gives a new instance extra CPU for only its first few seconds
-await seconds(15);
-const perSecond = (steps - 1) / ((Date.now() - firstAt) / 1000);
-check(perSecond > 30, `the robot takes more than 30 steps a second for 20 s (${perSecond.toFixed(1)} a second)`);
-
-// What the page sends when Apply is pressed with the form's defaults
-const appliedAt = Date.now();
-await website.modifySlamSettings({ robotSessionId, numParticles: 20, sensorDistVar: 0.5, sensorAngVar: 0.01 }, { headers });
-await Promise.race([nextStep(), seconds(20)]);
-const waited = (Date.now() - appliedAt) / 1000;
-check(waited < 20, `the robot keeps running after its SLAM settings change (next step after ${waited.toFixed(1)} s)`);
-
-await website.modifySessionSettings({ robotSessionId, shouldRun: false }, { headers });
-await seconds(1);
-const paused = steps;
-await seconds(2);
-check(steps === paused, "the robot stops when it's paused");
-
-// Otherwise it keeps running, and after a few visitors kaly2 has no time left for the next one
-await website.modifySessionSettings({ robotSessionId, shouldRun: true }, { headers });
-await nextStep();
-leaving.abort();
-const leftAt = Date.now();
-let robotGone = false;
-while (!robotGone && Date.now() - leftAt < 10000) {
-  await seconds(0.5);
-  robotGone = await website.modifySessionSettings({ robotSessionId, shouldRun: true }, { headers })
-    .then(() => false, (error) => error.code === Code.NotFound);
-}
-check(robotGone, `the robot is gone within 10 s after its page is closed (${((Date.now() - leftAt) / 1000).toFixed(1)} s)`);
+await Promise.all([robotDrivesFast(), robotDoesAsItsTold()]);
 process.exit(failed ? 1 : 0);
