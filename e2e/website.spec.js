@@ -11,13 +11,13 @@ const PARTS_OF_CIRCLE = 12;
 
 let errors;
 
-test.beforeEach(async ({ page, baseURL }) => {
+test.beforeEach(async ({ page, context, baseURL }) => {
   errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   // A preview refuses requests without the site key, so this adds the key to every request to the
   // tested site. Requests to other sites stay without it, because the key is secret
   if (process.env.SITE_KEY) {
-    await page.route(`${new URL(baseURL).origin}/**`, (route) =>
+    await context.route(`${new URL(baseURL).origin}/**`, (route) =>
       route.continue({ headers: { ...route.request().headers(), "x-site-key": process.env.SITE_KEY } })
     );
   }
@@ -108,14 +108,17 @@ test("the map shows all three paths, and the robot's whole circle is in view", a
   expect(Math.min(right - left, bottom - top), "the circle fills a good part of the map").toBeGreaterThan(map.height / 2);
 });
 
-test("Pause stops the robot, and Start carries on", async ({ page }) => {
+test("Pause stops the robot, and Start carries on", async ({ page, context }) => {
   await openDemo(page);
+  const otherPage = await context.newPage();
+  await openDemo(otherPage);
 
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
-  await page.waitForTimeout(1000);
+  // The paused robot's last steps can still arrive, so this waits until the other page's robot has driven a bit
+  await robotDrives(otherPage, "the other page's robot drives");
   const paused = await drawn(page);
-  await page.waitForTimeout(3000);
+  await robotDrives(otherPage, "the other page's robot keeps driving");
   expect(await drawn(page), "nothing more is drawn while paused").toBe(paused);
 
   await page.getByRole("button", { name: "Start" }).click();
@@ -125,7 +128,8 @@ test("Pause stops the robot, and Start carries on", async ({ page }) => {
 
 test("Reset clears the map and starts a new robot", async ({ page }) => {
   await openDemo(page);
-  await page.waitForTimeout(8000);
+  await expect.poll(async () => (await paths(page)).partsOfCircle, { message: "the robot drives half of its circle" })
+    .toBeGreaterThanOrEqual(PARTS_OF_CIRCLE / 2);
   const before = await drawn(page);
 
   await page.getByRole("button", { name: "Reset Simulation" }).click();
