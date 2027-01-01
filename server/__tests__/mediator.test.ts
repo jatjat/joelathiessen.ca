@@ -1,6 +1,6 @@
 import { once } from "events";
 import { createServer, Http2Server, ServerHttp2Session } from "http2";
-import { AddressInfo } from "net";
+import net, { AddressInfo } from "net";
 import { PassThrough } from "stream";
 import { Code, createClient, createRouterTransport } from "@connectrpc/connect";
 import * as connectNode from "@connectrpc/connect-node";
@@ -11,6 +11,7 @@ import mediatePagesWithKaly2 from "../src/mediator";
 vi.mock("@connectrpc/connect-node", { spy: true });
 
 const PAGE_KEEP_ALIVE_MS = 30000;
+const KALY_ADDRESS_ATTEMPT_TIMEOUT_MS = 2000;
 const iteration = { bestPose: { x: 1.5, y: 2.5 } };
 
 // kaly2's end of one page's stream
@@ -176,5 +177,16 @@ test.each([
   vi.stubEnv("KALY2_ADDR", address);
   mediatePagesWithKaly2(service);
 
-  expect(connectNode.createGrpcTransport).toHaveBeenLastCalledWith({ baseUrl, pingIntervalMs: 15000 });
+  expect(connectNode.createGrpcTransport).toHaveBeenLastCalledWith(
+    expect.objectContaining({ baseUrl, pingIntervalMs: 15000 })
+  );
+});
+
+test("the website gives each of kaly2's IP addresses long enough to answer", async () => {
+  const connect = vi.spyOn(net, "connect");
+  await open();
+
+  expect(connect).toHaveBeenCalledWith(
+    expect.objectContaining({ autoSelectFamilyAttemptTimeout: KALY_ADDRESS_ATTEMPT_TIMEOUT_MS })
+  );
 });
