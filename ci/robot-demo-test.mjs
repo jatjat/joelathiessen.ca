@@ -12,6 +12,8 @@ const MIN_STEPS_A_SECOND = 30;
 const SECONDS_BEFORE_COUNTING = 5;
 const SECONDS_OF_COUNTING = 10;
 const STEPS_WHILE_PAUSED = 60;
+// kaly2 starts its robots with a distance variance of 1, so this changes it
+const NEW_SETTINGS = { numParticles: 20, sensorDistVar: 0.5, sensorAngVar: 0.01 };
 const MAX_SECONDS_TO_NEXT_STEP = 20;
 const MAX_SECONDS_TO_LEAVE = 10;
 const MAX_SECONDS = 90;
@@ -41,8 +43,9 @@ class Page {
     if (process.env.COOKIE) this.headers.set("cookie", process.env.COOKIE);
   }
 
-  // Browsers send back the cookies they get. Cloud Run's makes sure that the page's other calls
-  // reach the server that has its robot
+  // The website can run on several servers at once, and only one of them is connected to this page's robot.
+  // Google Cloud Run, which hosts the website, sets a cookie to send a page's calls to the same server each
+  // time. Browsers return cookies by themselves, but this test has to do it
   keepCookies(answer) {
     const cookies = answer.getSetCookie().map((cookie) => cookie.split(";")[0]);
     if (cookies.length) this.headers.append("cookie", cookies.join("; "));
@@ -102,25 +105,27 @@ async function robotDrivesFast(page) {
   check(perSecond > MIN_STEPS_A_SECOND, `the robot takes more than ${MIN_STEPS_A_SECOND} steps a second for ${SECONDS_OF_COUNTING} s (${perSecond.toFixed(1)} a second)`);
 }
 
-// What the page's buttons and settings form do. The other page's robot keeps driving during this
+// Tests the controls of the website's robot demo: the settings form, Pause, Start, and closing the page. It sends
+// the same requests as the demo page, but without a browser. Meanwhile the robot of otherPage keeps driving,
+// which shows that kaly2 isn't just stuck when the first robot is paused
 async function robotDoesAsItsTold(page, otherPage) {
   await page.open();
 
-  // What the page sends when Apply is pressed with the form's defaults
   const appliedAt = Date.now();
-  await page.changeSettings({ numParticles: 20, sensorDistVar: 0.5, sensorAngVar: 0.01 });
+  await page.changeSettings(NEW_SETTINGS);
   await Promise.race([page.nextStep(), seconds(MAX_SECONDS_TO_NEXT_STEP)]);
   const waited = (Date.now() - appliedAt) / 1000;
   check(waited < MAX_SECONDS_TO_NEXT_STEP, `the robot keeps running after its SLAM settings change (next step after ${waited.toFixed(1)} s)`);
 
   await page.setRunning(false);
-  // The paused robot's last steps can still arrive
+  // Steps that the robot took just before it was paused can still arrive
   await otherPage.nextSteps(STEPS_WHILE_PAUSED);
   const paused = page.steps;
   await otherPage.nextSteps(STEPS_WHILE_PAUSED);
   check(page.steps === paused, "the robot stops when it's paused");
 
-  // Otherwise it keeps running, and after a few visitors kaly2 has no time left for the next one
+  // kaly2 has to stop a robot when its page is closed. Robots that nobody watches would slow down the other
+  // visitors' robots
   await page.setRunning(true);
   await page.nextStep();
   page.leaving.abort();

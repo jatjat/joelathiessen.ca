@@ -6,7 +6,7 @@ import { fromBinary } from "@bufbuild/protobuf";
 import { expect, test } from "@playwright/test";
 import { ModifySlamSettingsRequestSchema } from "../server/src/gen/SessionService_pb.ts";
 
-// Like the hours on a clock
+// The robot drives in a circle. Splitting it into parts, like the hours on a clock, shows how much of it is done
 const PARTS_OF_CIRCLE = 12;
 
 let errors;
@@ -27,8 +27,11 @@ test.afterEach(() => {
   expect(errors, "errors on the page").toEqual([]);
 });
 
-// The map is a canvas, so look at its pixels: how many each path has, where the true path is, and in
-// how many parts of a circle around its middle it can be seen
+// Finds the robot's paths on the map, for example to check that the map's edges don't cut off the circle that the
+// robot drives. The map is a single picture, so this looks at the color of each of its pixels. It returns:
+// - fastSLAM, odometry and truth: how many pixels each of the three paths has
+// - left, right, top and bottom: how far the robot's true path reaches on the screen
+// - partsOfCircle: how many of the circle's 12 parts the robot has driven through
 function paths(page) {
   return page.evaluate((allParts) => {
     const canvas = document.querySelector(".map canvas");
@@ -97,6 +100,7 @@ test("the map shows all three paths, and the robot's whole circle is in view", a
   await expect.poll(async () => (await paths(page)).odometry, { message: "the odometry's path" }).toBeGreaterThan(0);
   await expect.poll(async () => (await paths(page)).truth, { message: "the true path" }).toBeGreaterThan(0);
 
+  // The circle has to be complete first. Otherwise, a side that the map would cut off might not be drawn yet
   await expect.poll(async () => (await paths(page)).partsOfCircle, { message: "the true path goes all the way round" }).toBe(PARTS_OF_CIRCLE);
   const map = await page.locator(".map").boundingBox();
   const { left, right, top, bottom } = await paths(page);
