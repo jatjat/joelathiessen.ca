@@ -11,7 +11,7 @@ const MIN_STEPS_A_SECOND = 30;
 // Cloud Run gives a new server extra CPU for its first few seconds, so count steps after those
 const SECONDS_BEFORE_COUNTING = 5;
 const SECONDS_OF_COUNTING = 10;
-const PAUSE_SECONDS = 2;
+const STEPS_WHILE_PAUSED = 60;
 const MAX_SECONDS_TO_NEXT_STEP = 20;
 const MAX_SECONDS_TO_LEAVE = 10;
 const MAX_SECONDS = 90;
@@ -69,8 +69,12 @@ class Page {
   }
 
   async nextStep() {
+    await this.nextSteps(1);
+  }
+
+  async nextSteps(count) {
     const before = this.steps;
-    while (this.steps === before) await seconds(0.05);
+    while (this.steps < before + count) await seconds(0.05);
   }
 
   changeSettings(settings) {
@@ -83,8 +87,7 @@ class Page {
 }
 
 // The demo should move smoothly, faster than the old demo's 30 steps a second
-async function robotDrivesFast() {
-  const page = new Page();
+async function robotDrivesFast(page) {
   await page.open();
   check(true, "the robot starts and its SLAM data arrives");
   const start = page.truePose;
@@ -97,12 +100,10 @@ async function robotDrivesFast() {
   await seconds(SECONDS_OF_COUNTING);
   const perSecond = (page.steps - stepsBefore) / ((Date.now() - countingSince) / 1000);
   check(perSecond > MIN_STEPS_A_SECOND, `the robot takes more than ${MIN_STEPS_A_SECOND} steps a second for ${SECONDS_OF_COUNTING} s (${perSecond.toFixed(1)} a second)`);
-  page.leaving.abort();
 }
 
-// What the page's buttons and settings form do
-async function robotDoesAsItsTold() {
-  const page = new Page();
+// What the page's buttons and settings form do. The other page's robot keeps driving during this
+async function robotDoesAsItsTold(page, otherPage) {
   await page.open();
 
   // What the page sends when Apply is pressed with the form's defaults
@@ -113,9 +114,10 @@ async function robotDoesAsItsTold() {
   check(waited < MAX_SECONDS_TO_NEXT_STEP, `the robot keeps running after its SLAM settings change (next step after ${waited.toFixed(1)} s)`);
 
   await page.setRunning(false);
-  await seconds(1);
+  // The paused robot's last steps can still arrive
+  await otherPage.nextSteps(STEPS_WHILE_PAUSED);
   const paused = page.steps;
-  await seconds(PAUSE_SECONDS);
+  await otherPage.nextSteps(STEPS_WHILE_PAUSED);
   check(page.steps === paused, "the robot stops when it's paused");
 
   // Otherwise it keeps running, and after a few visitors kaly2 has no time left for the next one
@@ -131,8 +133,7 @@ async function robotDoesAsItsTold() {
   check(robotGone, `the robot is gone within ${MAX_SECONDS_TO_LEAVE} s after its page is closed (${((Date.now() - leftAt) / 1000).toFixed(1)} s)`);
 }
 
-// Ten visitors come and go first. If their robots kept running, the next ones would be slow
-for (let visitor = 1; visitor <= VISITORS_BEFORE; visitor++) {
+async function visitBriefly() {
   const page = new Page();
   try {
     for await (const step of website.subscribeNew({}, { headers: page.headers, signal: page.leaving.signal })) {
@@ -142,5 +143,10 @@ for (let visitor = 1; visitor <= VISITORS_BEFORE; visitor++) {
     if (!page.leaving.signal.aborted) throw error;
   }
 }
-await Promise.all([robotDrivesFast(), robotDoesAsItsTold()]);
+
+// Ten visitors come and go first, in pairs. If their robots kept running, the next ones would be slow
+for (let pair = 1; pair <= VISITORS_BEFORE / 2; pair++) await Promise.all([visitBriefly(), visitBriefly()]);
+const [fastPage, toldPage] = [new Page(), new Page()];
+await Promise.all([robotDrivesFast(fastPage), robotDoesAsItsTold(toldPage, fastPage)]);
+fastPage.leaving.abort();
 process.exit(failed ? 1 : 0);
