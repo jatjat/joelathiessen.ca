@@ -17,6 +17,9 @@ const KALY2_SERVICE_ADDR = kaly2ServiceName =>
   `http://${kaly2ServiceName}:50051`;
 const KALY_PING_INTERVAL_MS = 15000;
 const PAGE_KEEP_ALIVE_MS = 30000;
+// kaly2's address has many IP addresses, and Node tries them one at a time. Its own 500 ms for each
+// can be too short on a server that has just started
+const KALY_ADDRESS_ATTEMPT_TIMEOUT_MS = 2000;
 // Visitors are told apart by their IP address. A few people can share one, for example at home
 const MAX_ROBOTS_PER_VISITOR = 10;
 
@@ -29,7 +32,9 @@ function mediatePagesWithKaly2(kaly2ServiceDNSName?: string) {
     SessionService,
     createGrpcTransport({
       baseUrl: getKaly2ServiceAddr(kaly2ServiceDNSName),
-      pingIntervalMs: KALY_PING_INTERVAL_MS
+      pingIntervalMs: KALY_PING_INTERVAL_MS,
+      // Node's types leave this connection setting out
+      nodeOptions: { autoSelectFamilyAttemptTimeout: KALY_ADDRESS_ATTEMPT_TIMEOUT_MS } as object
     })
   );
   const robots = new Map<bigint, PassThrough>();
