@@ -1,0 +1,17 @@
+# Runs kaly2's remove-preview.yml for this repo. It removes a branch's preview when the branch is deleted
+name: Remove preview
+run-name: Remove preview of ${{ github.event.ref }}
+
+on:
+  delete:
+
+permissions:
+  id-token: write
+
+jobs:
+  website:
+    name: Website
+    uses: jatjat/kaly2/.github/workflows/remove-preview.yml@master
+    secrets:
+      GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+      GCP_PROJECT_NUMBER: ${{ secrets.GCP_PROJECT_NUMBER }}

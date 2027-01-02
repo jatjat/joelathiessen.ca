@@ -5,7 +5,6 @@ name: CI
 on:
   push:
     branches: ["**"]
-  delete:
   workflow_dispatch:
 
 permissions:
